@@ -1,0 +1,393 @@
+﻿"TableInfos"
+"ID";"Title";"ShortTitle";"Identifier";"Summary";"Modified";"ReasonDelivery";"ExplanatoryText";"Language";"Catalog";"Frequency";"Period";"ShortDescription";"Description";"DefaultPresentation";"DefaultSelection";"GraphTypes";"OutputStatus";"Source";"MetaDataModified";"SearchPriority"
+"0";"Inkomen van personen; inkomensklassen, persoonskenmerken";"Inkomen personen; inkomensklassen";"83931NED";"Gemiddeld en mediaan inkomen van personen
+inkomensklassen, persoonskenmerken";"2025-10-08T02:00:00";"Verbetering";"";"nl";"CBS";"Perjaar";"2011-2024";"
+Deze tabel bevat cijfers over het inkomen van personen in particuliere huishoudens. De gegevens kunnen worden uitgesplitst naar inkomensbegrip (persoonlijk primair inkomen, persoonlijk bruto inkomen, persoonlijk inkomen), inkomensklassen en diverse achtergrondkenmerken van de persoon.
+
+Gegevens beschikbaar vanaf: 2011. 
+
+Status van de cijfers: 
+De cijfers voor 2011 t/m 2023 zijn definitief. De cijfers voor 2024 zijn voorlopig.
+
+Wijzigingen per oktober 2025:
+Cijfers over 2023 zijn definitief en voorlopige cijfers over 2024 zijn toegevoegd.
+
+Wanneer komen er nieuwe cijfers?
+Definitieve cijfers over 2024 en voorlopige cijfers over 2025 komen in het najaar van 2026 beschikbaar.
+";"1. Toelichting
+2. Definities en verklaring van symbolen
+3. Koppelingen naar relevante tabellen en artikelen
+4. Bronnen en methoden
+5. Meer informatie 
+
+1. TOELICHTING
+
+Deze tabel bevat cijfers over het inkomen van personen in particuliere huishoudens. De gegevens kunnen worden uitgesplitst naar inkomensbegrip (persoonlijk primair inkomen, persoonlijk bruto inkomen, persoonlijk inkomen), inkomensklassen en diverse achtergrondkenmerken van de persoon.
+
+Gegevens beschikbaar vanaf: 2011. 
+
+Status van de cijfers: 
+De cijfers voor 2011 t/m 2023 zijn definitief. De cijfers voor 2024 zijn voorlopig.
+
+Wijzigingen per oktober 2025:
+Cijfers over 2023 zijn definitief en voorlopige cijfers over 2024 zijn toegevoegd.
+
+Wanneer komen er nieuwe cijfers?
+Definitieve cijfers over 2024 en voorlopige cijfers over 2025 komen in het najaar van 2026 beschikbaar.
+
+2. DEFINITIES EN VERKLARING VAN SYMBOLEN
+
+Definities:
+
+Particulier huishouden:
+Eén of meer personen die samen een woonruimte bewonen en zichzelf niet-bedrijfsmatig voorzien van de dagelijkse behoeften.
+
+Persoonlijk primair inkomen
+Het persoonlijk primair inkomen omvat inkomen uit arbeid en inkomen uit eigen onderneming.
+
+Persoonlijk bruto inkomen
+Het persoonlijk bruto inkomen omvat inkomen uit arbeid, inkomen uit eigen onderneming, uitkering inkomensverzekeringen en uitkering sociale voorzieningen (m.u.v. kinderbijslag en kindgebonden budget). 
+
+Persoonlijk inkomen
+Het persoonlijk inkomen omvat het totaal van inkomen uit arbeid, inkomen uit eigen onderneming, uitkering inkomensverzekeringen en uitkering sociale voorzieningen (m.u.v. kinderbijslag en kindgebonden budget). Premies inkomensverzekeringen (m.u.v. premies voor volksverzekeringen) zijn hierop in mindering gebracht.
+
+Verklaring van symbolen:
+
+niets (blanco)	: het cijfer kan op logische gronden niet voorkomen
+. 		: het cijfer is onbekend, onvoldoende betrouwbaar of geheim
+*		: voorlopige cijfers
+**		: nader voorlopige cijfers
+
+De cijfers zijn afgerond. Hierdoor kan het voorkomen, dat de som van de detailgegevens afwijkt van het totaal.
+
+3. KOPPELINGEN NAAR RELEVANTE TABELLEN EN ARTIKELEN
+
+Relevante tabellen:
+<a href=https://opendata.cbs.nl/statline/#/CBS/nl/dataset/83932ned>Inkomen huishoudens; inkomensklassen</a>
+Voor de periode 1990-2000 en 2000-2014 zijn soortgelijke gegevens beschikbaar. Wegens verschillen in de wijze van samenstelling zijn deze niet geheel vergelijkbaar met uitkomsten van latere jaren:
+<a href=https://opendata.cbs.nl/statline/#/CBS/nl/dataset/70190ned>Inkomensklassen; personen (1990-2000)</a>.
+<a href=https://opendata.cbs.nl/statline/#/CBS/nl/dataset/71510ned>Inkomensklassen; personen (2000-2014)</a>.
+
+Relevante artikelen:
+<a href=https://www.cbs.nl/nl-nl/publicatie/2024/27/materiele-welvaart-in-nederland-2024>Materiële welvaart in Nederland</a>
+
+Meer informatie is te vinden op de themapagina <a href=https://www.cbs.nl/nl-nl/arbeid-en-inkomen/inkomen-en-bestedingen>Inkomen en bestedingen</a>.
+
+4. BRONNEN EN METHODEN
+
+De onderzoeksmethode van deze tabel is te vinden in de onderzoeksbeschrijving <a href=https://www.cbs.nl/nl-nl/onze-diensten/methoden/onderzoeksomschrijvingen/korte-onderzoeksbeschrijvingen/integraal-inkomens-en-vermogensonderzoek>Integraal inkomens- en vermogensonderzoek</a>.
+
+5. MEER INFORMATIE
+
+<a href='https://www.cbs.nl/nl-nl/over-ons/contact/infoservice'>Infoservice</a>
+
+Copyright (c) Centraal Bureau voor de Statistiek, Den Haag/Heerlen 
+Verveelvoudiging is toegestaan, mits CBS als bron wordt vermeld.
+
+";"ts=1758285578381&graphtype=Table&r=Inkomensklassen&k=Topics&t=Inkomensbegrippen,Geslacht,KenmerkenVanPersonen,Perioden";"$filter=((Inkomensbegrippen eq 'A043963')) and ((Geslacht eq 'T001038')) and ((KenmerkenVanPersonen eq 'T009002')) and ((Perioden eq '2024JJ00'))";"Table,Bar,Line";"Regulier";"CBS.";"2026-04-08T02:00:00";"2"
+"DataProperties"
+ID;Position;ParentID;Type;Key;Title;Description;ReleasePolicy;Datatype;Unit;Decimals;Default
+"0";"0";;"Dimension";"Inkomensbegrippen";"Inkomensbegrippen";"";;;;;
+"1";"1";;"Dimension";"Inkomensklassen";"Inkomensklassen";"";;;;;
+"2";"2";;"Dimension";"Geslacht";"Geslacht";"";;;;;
+"3";"3";;"Dimension";"KenmerkenVanPersonen";"Kenmerken van personen";"";;;;;
+"4";"4";;"TimeDimension";"Perioden";"Perioden";"";"true";;;;
+"5";"5";;"Topic";"PersonenMetInkomen_1";"Personen met inkomen";"Het aantal personen met inkomen per 1 januari van het verslagjaar.";;"Double";"x 1 000";"1";"Impossible"
+"6";"6";;"Topic";"GemiddeldInkomen_2";"Gemiddeld inkomen";"Gemiddeld inkomen van personen.";;"Double";"1 000 euro";"1";"Impossible"
+"7";"7";;"Topic";"MediaanInkomen_3";"Mediaan inkomen";"Mediaan inkomen van personen. De mediaan is het middelste getal wanneer alle getallen van laag naar hoog worden gesorteerd.
+";;"Double";"1 000 euro";"1";"Impossible"
+"Inkomensbegrippen"
+Key;Title;Description
+"A043961";"Persoonlijk primair inkomen";"Het persoonlijk primair inkomen omvat inkomen uit arbeid en inkomen uit eigen onderneming."
+"A043962";"Persoonlijk bruto inkomen";"Het persoonlijk bruto inkomen omvat inkomen uit arbeid, inkomen uit eigen onderneming, uitkering inkomensverzekeringen en uitkering sociale voorzieningen (m.u.v. kinderbijslag en kindgebonden budget)."
+"A043963";"Persoonlijk inkomen";"Het persoonlijk inkomen omvat het totaal van inkomen uit arbeid, inkomen uit eigen onderneming, uitkering inkomensverzekeringen en uitkering sociale voorzieningen (m.u.v. kinderbijslag en kindgebonden budget). Premies inkomensverzekeringen (m.u.v. premies voor volksverzekeringen) zijn hierop in mindering gebracht."
+"Inkomensklassen"
+Key;Title;Description
+"T001226";"Totaal";""
+"A028632";"Inkomen: minder dan 10 000 euro";""
+"A028633";"Inkomen: 10 000 tot 20 000 euro";""
+"A028634";"Inkomen: 20 000 tot 30 000 euro";""
+"A028635";"Inkomen: 30 000 tot 40 000 euro";""
+"A028636";"Inkomen: 40 000 tot 50 000 euro";""
+"A043958";"Inkomen: 50 000 tot 100 000 euro";""
+"A028662";"Inkomen: 100 000 tot 200 000 euro";""
+"A028664";"Inkomen: 200 000 euro of meer";""
+"A028702";"Inkomen: 1e 10%-groep (laag inkomen)";"De personen zijn naar hoogte van hun inkomen in tien groepen (decielen) met een gelijk aantal personen verdeeld. De inkomensgrenzen tussen deze tien 10%-groepen verschillen van jaar tot jaar en zijn afhankelijk van het gehanteerde inkomensbegrip."
+"A028703";"Inkomen: 2e 10%-groep";"De personen zijn naar hoogte van hun inkomen in tien groepen (decielen) met een gelijk aantal personen verdeeld. De inkomensgrenzen tussen deze tien 10%-groepen verschillen van jaar tot jaar en zijn afhankelijk van het gehanteerde inkomensbegrip."
+"A028704";"Inkomen: 3e 10%-groep";"De personen zijn naar hoogte van hun inkomen in tien groepen (decielen) met een gelijk aantal personen verdeeld. De inkomensgrenzen tussen deze tien 10%-groepen verschillen van jaar tot jaar en zijn afhankelijk van het gehanteerde inkomensbegrip."
+"A028705";"Inkomen: 4e 10%-groep";"De personen zijn naar hoogte van hun inkomen in tien groepen (decielen) met een gelijk aantal personen verdeeld. De inkomensgrenzen tussen deze tien 10%-groepen verschillen van jaar tot jaar en zijn afhankelijk van het gehanteerde inkomensbegrip."
+"A028706";"Inkomen: 5e 10%-groep";"De personen zijn naar hoogte van hun inkomen in tien groepen (decielen) met een gelijk aantal personen verdeeld. De inkomensgrenzen tussen deze tien 10%-groepen verschillen van jaar tot jaar en zijn afhankelijk van het gehanteerde inkomensbegrip."
+"A028707";"Inkomen: 6e 10%-groep";"De personen zijn naar hoogte van hun inkomen in tien groepen (decielen) met een gelijk aantal personen verdeeld. De inkomensgrenzen tussen deze tien 10%-groepen verschillen van jaar tot jaar en zijn afhankelijk van het gehanteerde inkomensbegrip."
+"A028708";"Inkomen: 7e 10%-groep";"De personen zijn naar hoogte van hun inkomen in tien groepen (decielen) met een gelijk aantal personen verdeeld. De inkomensgrenzen tussen deze tien 10%-groepen verschillen van jaar tot jaar en zijn afhankelijk van het gehanteerde inkomensbegrip."
+"A028709";"Inkomen: 8e 10%-groep";"De personen zijn naar hoogte van hun inkomen in tien groepen (decielen) met een gelijk aantal personen verdeeld. De inkomensgrenzen tussen deze tien 10%-groepen verschillen van jaar tot jaar en zijn afhankelijk van het gehanteerde inkomensbegrip."
+"A028710";"Inkomen: 9e 10%-groep";"De personen zijn naar hoogte van hun inkomen in tien groepen (decielen) met een gelijk aantal personen verdeeld. De inkomensgrenzen tussen deze tien 10%-groepen verschillen van jaar tot jaar en zijn afhankelijk van het gehanteerde inkomensbegrip."
+"A028711";"Inkomen: 10e 10%-groep (hoog inkomen)";"De personen zijn naar hoogte van hun inkomen in tien groepen (decielen) met een gelijk aantal personen verdeeld. De inkomensgrenzen tussen deze tien 10%-groepen verschillen van jaar tot jaar en zijn afhankelijk van het gehanteerde inkomensbegrip."
+"Geslacht"
+Key;Title;Description
+"T001038";"Totaal mannen en vrouwen";""
+"3000   ";"Mannen";""
+"4000   ";"Vrouwen";""
+"KenmerkenVanPersonen"
+Key;Title;Description
+"1012600";"Migratieachtergrond: Nederland";"Persoon met een Nederlandse achtergrond
+
+Persoon van wie de beide ouders in Nederland zijn geboren."
+"1016400";"Positie hh: hoofdkostw. zonder partner";"Positie in huishouden: hoofdkostwinner zonder partner.
+De positie in het huishouden is bepaald naar de aard van de relatie tot de hoofdkostwinner. De hoofdkostwinner is de persoon in het huishouden met de belangrijkste sociaaleconomische positie. Wie binnen een huishouden de hoofdkostwinner is, is afhankelijk van het inkomen en van de samenstelling van het huishouden."
+"1016410";"Positie hh: hoofdkostw. met partner";"Positie in huishouden: hoofdkostwinner met partner.
+De positie in het huishouden is bepaald naar de aard van de relatie tot de hoofdkostwinner. De hoofdkostwinner is de persoon in het huishouden met de belangrijkste sociaaleconomische positie. Wie binnen een huishouden de hoofdkostwinner is, is afhankelijk van het inkomen en van de samenstelling van het huishouden."
+"1016411";"Positie hh: hoofdkostwinner";"Positie in huishouden: hoofdkostwinner.
+De positie in het huishouden is bepaald naar de aard van de relatie tot de hoofdkostwinner. De hoofdkostwinner is de persoon in het huishouden met de belangrijkste sociaaleconomische positie. Wie binnen een huishouden de hoofdkostwinner is, is afhankelijk van het inkomen en van de samenstelling van het huishouden."
+"1016420";"Positie hh: partner van hoofdkostwinner";"Positie in huishouden: partner van hoofdkostwinner.
+De positie in het huishouden is bepaald naar de aard van de relatie tot de hoofdkostwinner. De hoofdkostwinner is de persoon in het huishouden met de belangrijkste sociaaleconomische positie. Wie binnen een huishouden de hoofdkostwinner is, is afhankelijk van het persoonlijk inkomen en van de samenstelling van het huishouden."
+"1016445";"Positie hh: kind < 18 jaar";"Positie in huishouden: minderjarig kind.
+De positie in het huishouden is bepaald naar de aard van de relatie tot de hoofdkostwinner. De hoofdkostwinner is de persoon in het huishouden met de belangrijkste sociaaleconomische positie. Wie binnen een huishouden de hoofdkostwinner is, is afhankelijk van het persoonlijk inkomen en van de samenstelling van het huishouden."
+"1016460";"Positie hh: kind >=18 jaar";"Positie in huishouden: meerderjarig kind.
+De positie in het huishouden is bepaald naar de aard van de relatie tot de hoofdkostwinner. De hoofdkostwinner is de persoon in het huishouden met de belangrijkste sociaaleconomische positie. Wie binnen een huishouden de hoofdkostwinner is, is afhankelijk van het persoonlijk inkomen en van de samenstelling van het huishouden."
+"1016520";"Positie hh: overig lid";"Positie in huishouden: overig lid. De positie in het huishouden is bepaald naar de aard van de relatie tot de hoofdkostwinner. De hoofdkostwinner is de persoon in het huishouden met de belangrijkste sociaaleconomische positie. Wie binnen een huishouden de hoofdkostwinner is, is afhankelijk van het persoonlijk inkomen en van de samenstelling van het huishouden.
+
+"
+"2012655";"Migratieachtergrond: westers";"Persoon met een westerse migratieachtergrond
+
+Persoon met als migratieachtergrond een van de landen in Europa (exclusief Turkije), Noord-Amerika en Oceanië, en Indonesië en Japan. 
+Op grond van hun sociaal- economische en sociaal-culturele positie worden personen met een migratieachtergrond uit Indonesië en Japan tot de westerse migratieachtergrond gerekend. Het gaat vooral om mensen die in het voormalig Nederlands-Indië zijn geboren en werknemers van Japanse bedrijven met hun gezin."
+"2012657";"Migratieachtergrond: niet-westers";"Persoon met een niet-westerse migratieachtergrond
+
+Persoon met als migratieachtergrond een van de landen in Afrika, Latijns-Amerika en Azië (exclusief Indonesië en Japan) of Turkije. Op grond van hun sociaal-economische en sociaal-culturele positie worden personen met een migratieachtergrond uit Indonesië en Japan tot de westerse migratieachtergrond gerekend. Het gaat vooral om mensen die in het voormalig Nederlands-Indië zijn geboren en werknemers van Japanse bedrijven met hun gezin."
+"2016850";"SEC: werknemer en zelfstandige";"Persoon waarvoor het inkomen uit arbeid of inkomen als zelfstandige de voornaamste inkomensbron is.
+
+
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2016951";"SEC: zelfstandige";"Persoon waarvoor het inkomen als zelfstandig ondernemer, directeur-grootaandeelhouder, meewerkend gezinslid of overig zelfstandige de voornaamste inkomensbron is.
+
+
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017000";"SEC: directeur-grootaandeelhouder";"Persoon waarvoor het loon als directeur-grootaandeelhouder de voornaamste inkomensbron is.
+
+
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017050";"SEC: zelfstandige ondernemer";"Persoon waarvoor de winst als zelfstandig ondernemer de voornaamste inkomensbron is.
+
+
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017101";"SEC: meewerkend gezinslid";"Persoon waarvoor het inkomen als meewerkend gezinslid de voornaamste inkomensbron is.
+
+
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017102";"SEC: overige zelfstandige";"Persoon waarvoor overig inkomen uit arbeid (niet in dienstbetrekking) de voornaamste inkomensbron is.
+
+
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017150";"SEC: uitkerings- en pensioenontvanger";"Persoon waarvoor een uitkering of pensioen de voornaamste inkomensbron is.
+
+
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017200";"SEC: ontvanger werkloosheidsuitkering";"Persoon waarvoor een uitkering inkomensverzekering wegens werkloosheid de voornaamste inkomensbron is.
+
+
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017201";"SEC: ontvanger van sociale voorziening";"Persoon waarvoor een uitkering sociale voorziening (bijstand en overige uitkering sociale voorziening) de voornaamste inkomensbron is.
+
+
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017250";"SEC: bijstandsontvanger";"Persoon waarvoor een uitkering sociale voorziening (bijstandsuitkering) de voornaamste inkomensbron is. De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van 	inkomensbronnen en het volgen van onderwijs. Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of 	zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in 	deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017300";"SEC: ontvanger ov. sociale voorziening";"Persoon waarvoor een uitkering sociale voorziening anders dan bijstand de voornaamste inkomensbron is. Het betreft hier onder meer de uitkering voor oudere werklozen, voor jonggehandicapten en uitkeringen in het kader van het Bijstandsbesluit Zelfstandigen en de Toeslagenwet.
+
+
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017350";"SEC: arbeidsongeschikte";"Persoon waarvoor een uitkering inkomensverzekering wegens ziekte of arbeidsongeschiktheid de voornaamste inkomensbron is.
+
+
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017551";"SEC: werknemer";"Persoon waarvoor het inkomen uit arbeid de voornaamste inkomensbron is.
+
+
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017553";"SEC: uitkeringsontvanger";"Persoon waarvoor een uitkering inkomensverzekering wegens werkloosheid, ziekte, arbeidsongeschiktheid of uitkering sociale voorziening de voornaamste inkomensbron is.
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017554";"SEC: pensioenontvanger";"Persoon waarvoor een uitkering inkomensverzekering wegens pensioen de voornaamste inkomensbron is.
+
+
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"2017570";"SEC: (school)kind of student";"Persoon die onderwijs volgt.
+
+De voornaamste sociaaleconomische activiteit (SEC) van een persoon is vastgesteld op basis van inkomensbronnen en het volgen van onderwijs. 
+Bij het bepalen van de sociaaleconomische categorie wordt groter gewicht toegekend aan inkomen uit eigen onderneming , omdat het resultaat uit onderneming laag of zelfs negatief kan zijn, ofschoon de persoon hiervoor vele uren per week actief is. Ook aan inschrijving in voltijdonderwijs is bij de vaststelling van de sociaaleconomische categorie prioriteit toegekend. Personen zijn in deze gevallen alleen getypeerd als zelfstandig ondernemer respectievelijk scholier/student, indien geen substantiële inkomsten uit andere bronnen bij de persoon aanwezig waren."
+"T009002";"Totaal personen";""
+"1010   ";"Burgerlijke staat: ongehuwd";"Burgerlijke staat die aangeeft dat een persoon nog nooit een huwelijk heeft gesloten of een geregistreerd partnerschap is aangegaan.
+
+
+
+Huwelijk:
+
+Wettelijke verbintenis tot het samenleven van twee personen.
+
+Sinds april 2001 staat het huwelijk ook open voor personen van hetzelfde geslacht.
+
+
+
+Geregistreerd partnerschap:
+
+Een op het huwelijk lijkende relatie tussen twee personen van gelijk of van verschillend geslacht, vastgelegd in een akte van de Burgerlijke Stand. 
+
+Per 1 januari 1998 is in Nederland het geregistreerd partnerschap ingevoerd."
+"1020   ";"Burgerlijke staat: gehuwd";"Wettig gehuwd plus partnerschap.
+
+
+
+Wettig gehuwd:
+
+Burgerlijke staat die ontstaat na sluiting van een huwelijk.
+
+Inclusief personen die zijn gescheiden van tafel en bed, want zij blijven formeel gehuwd.
+
+
+
+Partnerschap:
+
+Burgerlijke staat die ontstaat na het aangaan van een geregistreerd partnerschap.
+
+
+
+Huwelijk:
+
+Wettelijke verbintenis tot het samenleven van twee personen.
+
+Sinds april 2001 staat het huwelijk ook open voor personen van hetzelfde geslacht.
+
+
+
+Geregistreerd partnerschap:
+
+Een op het huwelijk lijkende relatie tussen twee personen van gelijk of van verschillend geslacht, vastgelegd in een akte van de Burgerlijke Stand. 
+
+Per 1 januari 1998 is in Nederland het geregistreerd partnerschap ingevoerd."
+"1050   ";"Burgerlijke staat: verweduwd";"Verweduwd na wettig huwelijk plus verweduwd na partnerschap.
+
+
+
+Verweduwd na wettig huwelijk:
+
+Burgerlijke staat die ontstaat na ontbinding van een wettig huwelijk door overlijden van de partner.
+
+
+
+Verweduwd na partnerschap:
+
+Burgerlijke staat die ontstaat na ontbinding van een geregistreerd partnerschap door overlijden van de partner.
+
+
+
+Huwelijk:
+
+Wettelijke verbintenis tot het samenleven van twee personen.
+
+Sinds april 2001 staat het huwelijk ook open voor personen van hetzelfde geslacht.
+
+
+
+Geregistreerd partnerschap:
+
+Een op het huwelijk lijkende relatie tussen twee personen van gelijk of van verschillend geslacht, vastgelegd in een akte van de Burgerlijke Stand. 
+
+Per 1 januari 1998 is in Nederland het geregistreerd partnerschap ingevoerd."
+"1080   ";"Burgerlijke staat: gescheiden";"Gescheiden na wettig huwelijk plus gescheiden na partnerschap.
+
+
+
+Gescheiden na wettig huwelijk:
+
+Burgerlijke staat die ontstaat na ontbinding van een wettig huwelijk door echtscheiding. 
+
+Exclusief personen die zijn gescheiden van tafel en bed, want zij blijven formeel gehuwd.
+
+
+
+Gescheiden na partnerschap:
+
+Burgerlijke staat die ontstaat na ontbinding van een geregistreerd partnerschap anders dan door het overlijden van de partner.
+
+
+
+Huwelijk:
+
+Wettelijke verbintenis tot het samenleven van twee personen. 
+
+Sinds april 2001 staat het huwelijk ook open voor personen van hetzelfde geslacht.
+
+
+
+Geregistreerd partnerschap:
+
+Een op het huwelijk lijkende relatie tussen twee personen van gelijk of van verschillend geslacht, vastgelegd in een akte van de Burgerlijke Stand. 
+
+Per 1 januari 1998 is in Nederland het geregistreerd partnerschap ingevoerd."
+"10680  ";"Leeftijd: 0 tot 15 jaar";""
+"53050  ";"Leeftijd: 15 tot 25 jaar";""
+"53310  ";"Leeftijd: 25 tot 45 jaar";""
+"53715  ";"Leeftijd: 45 tot 65 jaar";""
+"80200  ";"Leeftijd: 65 jaar of ouder";""
+"53500  ";"Leeftijd: 25 tot 35 jaar";""
+"53700  ";"Leeftijd: 35 tot 45 jaar";""
+"53800  ";"Leeftijd: 45 tot 55 jaar";""
+"53900  ";"Leeftijd: 55 tot 65 jaar";""
+"53925  ";"Leeftijd: 65 tot 75 jaar";""
+"53975  ";"Leeftijd: 75 tot 85 jaar";
+"21800  ";"Leeftijd: 85 jaar of ouder";""
+"Perioden"
+Key;Title;Description;Status
+"2011JJ00";"2011";"";"Definitief"
+"2012JJ00";"2012";"";"Definitief"
+"2013JJ00";"2013";"";"Definitief"
+"2014JJ00";"2014";"";"Definitief"
+"2015JJ00";"2015";"";"Definitief"
+"2016JJ00";"2016";"";"Definitief"
+"2017JJ00";"2017";"";"Definitief"
+"2018JJ00";"2018";"";"Definitief"
+"2019JJ00";"2019";"";"Definitief"
+"2020JJ00";"2020";"";"Definitief"
+"2021JJ00";"2021";"";"Definitief"
+"2022JJ00";"2022";"";"Definitief"
+"2023JJ00";"2023";"";"Definitief"
+"2024JJ00";"2024";"Voorlopige cijfers";"Voorlopig"
