@@ -290,3 +290,32 @@ def get_repair_age_group(age):
         return "40-54"
     else:
         return "55-70"
+
+def draw_garment_purchases(
+    age,
+    gender,
+    purchase_percentiles
+):
+    if age < 25:
+        age_group = "15-24"
+    elif age < 40:
+        age_group = "25-39"
+    elif age < 55:
+        age_group = "40-54"
+    else:
+        age_group = "55-70"
+
+    distribution = purchase_percentiles.loc[
+        age_group,
+        gender
+    ]
+
+    percentile = np.random.uniform(0, 1)
+
+    pieces = np.interp(
+        percentile,
+        distribution.index.to_numpy(),
+        distribution.to_numpy()
+    )
+
+    return round(pieces)
