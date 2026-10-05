@@ -1,0 +1,292 @@
+import numpy as np
+
+def draw_age_and_gender(
+    n_agents,
+    year,
+    age_gender_distribution
+):
+    """
+    Randomly draw an age and gender combination for each agent
+    based on the population distribution for the selected year.
+
+    Returns a list of (age, gender) tuples.
+    """
+
+    # Select the population distribution for the requested year
+    distribution = age_gender_distribution[year]
+
+    categories = []
+    probabilities = []
+
+    # Create a category and probability for each age × gender combination
+    for age in distribution.index:
+        for gender in distribution.columns:
+
+            categories.append((age, gender))
+            probabilities.append(
+                distribution.loc[age, gender]
+            )
+
+    # Convert to a probability array and ensure it sums to 1
+    probabilities = np.array(
+        probabilities,
+        dtype=float
+    )
+    probabilities /= probabilities.sum()
+
+    # Draw age × gender combinations according to their probabilities
+    sampled_categories = np.random.choice(
+        len(categories),
+        size=n_agents,
+        p=probabilities
+    )
+
+    return [
+        categories[i]
+        for i in sampled_categories
+    ]
+
+def draw_income(
+    year,
+    age,
+    gender,
+    income_distributions
+):
+    """
+    Randomly assign an income based on year, age group, and gender.
+
+    The income percentile is randomly drawn between 0 and 1.
+    Available percentile values are interpolated, while values
+    below p5 and above p95 are linearly extrapolated.
+    """
+
+    # Map exact age to the age groups used in the income data
+    age_group = get_income_age_group(age)
+
+    # Select the income distribution for the requested year
+    distribution = income_distributions[year]
+
+    percentiles = np.array([
+        0.05, 0.15, 0.25, 0.35, 0.45,
+        0.55, 0.65, 0.75, 0.85, 0.95
+    ])
+
+    # Select the income values for the agent's age group and gender
+    incomes = np.array([
+        distribution.loc["p05", (age_group, gender)],
+        distribution.loc["p15", (age_group, gender)],
+        distribution.loc["p25", (age_group, gender)],
+        distribution.loc["p35", (age_group, gender)],
+        distribution.loc["p45", (age_group, gender)],
+        distribution.loc["p55", (age_group, gender)],
+        distribution.loc["p65", (age_group, gender)],
+        distribution.loc["p75", (age_group, gender)],
+        distribution.loc["p85", (age_group, gender)],
+        distribution.loc["p95", (age_group, gender)],
+    ])
+
+    # Draw the agent's position in the income distribution
+    u = np.random.uniform(0, 1)
+
+    # Extrapolate below p5 using the p5-p15 slope
+    if u < 0.05:
+        slope = (incomes[1] - incomes[0]) / (0.15 - 0.05)
+        income = incomes[0] + slope * (u - 0.05)
+
+    # Interpolate between the available percentile values
+    elif u <= 0.95:
+        income = np.interp(
+            u,
+            percentiles,
+            incomes
+        )
+
+    # Extrapolate above p95 using the p85-p95 slope
+    else:
+        slope = (incomes[-1] - incomes[-2]) / (0.95 - 0.85)
+        income = incomes[-1] + slope * (u - 0.95)
+
+    return round(income)
+
+def get_income_age_group(age):
+    """
+    Helper function to map an agent's exact age to the age group
+    used in the income distribution data.
+    """
+
+    if age < 25:
+        return "15-25"
+    elif age < 35:
+        return "25-35"
+    elif age < 45:
+        return "35-45"
+    elif age < 55:
+        return "45-55"
+    elif age < 65:
+        return "55-65"
+    elif age < 75:
+        return "65-75"
+    elif age < 85:
+        return "75-85"
+    else:
+        return "85+"
+
+def draw_environmental_awareness(
+    year,
+    gender,
+    environmental_awareness
+):
+    """
+    Randomly assign an individual's environmental awareness score
+    based on the yearly mean and individual variation.
+    """
+
+    # Select the environmental awareness mean for the requested year
+    yearly_mean = environmental_awareness.loc[year, "environmental concern"]
+
+    # Draw individual variation around the yearly mean
+    awareness = np.random.normal(
+        loc=yearly_mean,
+        scale=16.2
+    )
+
+    # Apply the gender difference reported in the study
+    if gender == "men":
+        awareness -= 0.066 * 16.2
+    elif gender == "women":
+        awareness += 0.066 * 16.2
+
+    return round(awareness, 1)
+
+def draw_charity_concern(
+    year,
+    charity_concern
+):
+    """
+    Randomly assign an individual's charity concern score
+    based on the yearly latent mean.
+
+    The latent mean is derived from the percentage of people
+    active in charity behaviour. Individual charity concern is
+    drawn from a normal distribution with a standard deviation
+    of 1.
+    """
+
+    # Select the latent mean for the requested year
+    yearly_mean = charity_concern.loc[
+        year,
+        "latent mean"
+    ]
+
+    # Draw individual charity concern
+    concern = np.random.normal(
+        loc=yearly_mean,
+        scale=1
+    )
+
+    return round(concern, 2)
+
+def draw_fashion_awareness(
+    year,
+    age,
+    gender,
+    fashion_awareness,
+):
+    """
+    Randomly assign an individual's fashion awareness value.
+
+    Fashion awareness represents the percentage of income spent
+    on clothing. The mean value is determined by year, age group,
+    and gender. Individual heterogeneity is introduced using a
+    lognormal distribution calibrated to the observed relative
+    variation in clothing expenditure.
+    """
+
+    # Map exact age to the age groups used in the fashion awareness data
+    age_group = get_fashion_age_group(age)
+
+    # Select the mean fashion awareness for the agent
+    yearly_mean = fashion_awareness.loc[
+        year,
+        (age_group, gender)
+    ]
+
+    # Coefficient of variation based on CBS clothing expenditure data
+    cv = 5.7 / 4.2
+
+    # Convert the coefficient of variation to lognormal parameters
+    sigma_log = np.sqrt(
+        np.log(1 + cv**2)
+    )
+
+    mu_log = (
+        np.log(yearly_mean)
+        - 0.5 * sigma_log**2
+    )
+
+    # Draw individual fashion awareness
+    awareness = np.random.lognormal(
+        mean=mu_log,
+        sigma=sigma_log
+    )
+
+    return round(awareness, 2)
+
+def get_fashion_age_group(age):
+
+    """
+    Helper function to map an agent's exact age to the age group
+    used in the fashion awareness distribution data.
+    """
+
+    if age < 25:
+        return "0-25"
+    elif age < 35:
+        return "25-35"
+    elif age < 45:
+        return "35-45"
+    elif age < 55:
+        return "45-55"
+    elif age < 65:
+        return "55-65"
+    elif age < 75:
+        return "65-75"
+    else:
+        return "75+"
+
+def draw_repair_skill(
+    year,
+    age,
+    gender,
+    repair_skill_latent_means
+):
+    """
+    Randomly assign an individual's latent repair-skill score
+    based on year, age group, and gender.
+    """
+
+    age_group = get_repair_age_group(age)
+
+    yearly_mean = repair_skill_latent_means.loc[
+        year,
+        (age_group, gender)
+    ]
+
+    repair_skill = np.random.normal(
+        loc=yearly_mean,
+        scale=1
+    )
+
+    return round(repair_skill, 2)
+
+def get_repair_age_group(age):
+    """Return the repair-skill age group corresponding to an exact age."""
+
+    if age < 25:
+        return "15-24"
+    elif age < 40:
+        return "25-39"
+    elif age < 55:
+        return "40-54"
+    else:
+        return "55-70"
