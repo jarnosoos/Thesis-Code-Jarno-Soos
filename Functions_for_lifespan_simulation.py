@@ -319,3 +319,25 @@ def draw_garment_purchases(
     )
 
     return round(pieces)
+
+def draw_garment_type(
+    gender,
+    wardrobe_distribution
+):
+    """
+    Draw one garment type based on the agent's gender
+    and the corresponding wardrobe distribution.
+    """
+
+    garment_types = wardrobe_distribution.index.to_numpy()
+
+    probabilities = (
+        wardrobe_distribution[gender].to_numpy()
+    )
+
+    garment_type = np.random.choice(
+        garment_types,
+        p=probabilities
+    )
+
+    return garment_type
