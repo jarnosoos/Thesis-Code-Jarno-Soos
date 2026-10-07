@@ -391,3 +391,67 @@ def draw_within_price(year, garment_type, brand, parameters, garment_price_per_y
     within_factor *= garment_price_per_year.loc[year, "relative_price_index"]
 
     return within_factor
+
+def draw_garment_quality(
+    year,
+    garment_type,
+    gender,
+    garment_quality_per_year,
+    garment_quality_distribution
+):
+    """
+    Draw an individual garment quality value.
+
+    The baseline quality is taken from the corresponding garment
+    type, gender, and year. If gender-specific data are available,
+    the corresponding gender is used. Otherwise, the "All" category
+    is used.
+
+    Individual heterogeneity is added using a zero-centred normal
+    distribution, with the standard deviation determined by the
+    garment type's coefficient of variation (CV).
+    """
+
+    gender_column = (garment_type, gender)
+    all_column = (garment_type, "all")
+
+    if gender_column in garment_quality_per_year.columns:
+
+        baseline_quality = garment_quality_per_year.loc[
+            year,
+            gender_column
+        ]
+
+    elif all_column in garment_quality_per_year.columns:
+
+        baseline_quality = garment_quality_per_year.loc[
+            year,
+            all_column
+        ]
+
+    else:
+
+        raise KeyError(
+            f"No quality data found for garment type "
+            f"'{garment_type}' with gender '{gender}'. "
+            f"Available columns for this garment type: "
+            f"{[
+                column
+                for column in garment_quality_per_year.columns
+                if column[0] == garment_type
+            ]}"
+        )
+
+    cv = garment_quality_distribution.loc[garment_type,"cv_weight"]
+
+    individual_deviation = np.random.normal(
+        loc=0,
+        scale=cv
+    )
+
+    garment_quality = (
+        baseline_quality
+        + individual_deviation
+    )
+
+    return garment_quality
