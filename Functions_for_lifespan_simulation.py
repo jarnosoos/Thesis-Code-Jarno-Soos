@@ -341,3 +341,53 @@ def draw_garment_type(
     )
 
     return garment_type
+
+def draw_brand():
+    """
+    Randomly determine whether a garment is a designer/luxury brand.
+
+    Each garment has a 16% probability of being a designer/luxury brand
+    and an 84% probability of not being one.
+    """
+
+    brand = np.random.choice(
+        [1, 0],
+        p=[0.16, 0.84]
+    )
+
+    return brand
+
+def draw_within_price(year, garment_type, brand, parameters, garment_price_per_year):
+    """
+    Draw a relative within-garment price factor.
+
+    The factor is drawn from a Weibull distribution fitted to the
+    corresponding reference garment type. For designer/luxury garments
+    (brand = 1), the draw is multiplied by designer_multiplier.
+
+    The designer_multiplier is calibrated using a 16% designer/luxury
+    share and a 15% target contribution of brand to within-type price
+    variance, informed by Forsythe (1991). It is therefore a modelling
+    assumption rather than an observed price premium.
+
+    The factor is then multiplied by the relative_price_index for the
+    specified year, accounting for changes in garment prices relative
+    to overall consumer prices over time.
+    """
+
+    designer_multiplier = 1.655
+
+    row = parameters.loc[garment_type]
+
+    # Draw the within-garment price factor using NumPy
+    within_factor = (
+        np.random.weibull(row["weibull_shape"])
+        * row["weibull_scale"]
+    )
+
+    if brand == 1:
+        within_factor *= designer_multiplier
+
+    within_factor *= garment_price_per_year.loc[year, "relative_price_index"]
+
+    return within_factor
