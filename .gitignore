@@ -14,3 +14,4 @@ env/
 # macOS / Windows system files
 .DS_Store
 Thumbs.db
+Raw data/Garment prices/transactions_train.csv

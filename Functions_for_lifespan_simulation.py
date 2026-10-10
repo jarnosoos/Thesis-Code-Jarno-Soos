@@ -106,7 +106,8 @@ def draw_income(
         slope = (incomes[-1] - incomes[-2]) / (0.95 - 0.85)
         income = incomes[-1] + slope * (u - 0.95)
 
-    return round(income)
+    # Make sure to have no negative incomes and round
+    return round(max(0, income))
 
 def get_income_age_group(age):
     """
@@ -357,40 +358,40 @@ def draw_brand():
 
     return brand
 
-def draw_within_price(year, garment_type, brand, parameters, garment_price_per_year):
+def draw_within_price(
+    year,
+    garment_type,
+    brand,
+    garment_price_distribution,
+    garment_price_per_year
+):
     """
     Draw a relative within-garment price factor.
-
-    The factor is drawn from a Weibull distribution fitted to the
-    corresponding reference garment type. For designer/luxury garments
-    (brand = 1), the draw is multiplied by designer_multiplier.
-
-    The designer_multiplier is calibrated using a 16% designer/luxury
-    share and a 15% target contribution of brand to within-type price
-    variance, informed by Forsythe (1991). It is therefore a modelling
-    assumption rather than an observed price premium.
-
-    The factor is then multiplied by the relative_price_index for the
-    specified year, accounting for changes in garment prices relative
-    to overall consumer prices over time.
+    Brand multipliers are normalized to a weighted average of 1.
     """
+    row = garment_price_distribution.loc[garment_type]
 
-    designer_multiplier = 1.655
+    cv = row["price_cv"]
 
-    row = parameters.loc[garment_type]
+    sigma_log = np.sqrt(np.log1p(cv**2))
+    mu_log = -0.5 * sigma_log**2
 
-    # Draw the within-garment price factor using NumPy
-    within_factor = (
-        np.random.weibull(row["weibull_shape"])
-        * row["weibull_scale"]
+    within_factor = np.random.lognormal(
+        mean=mu_log,
+        sigma=sigma_log
     )
 
     if brand == 1:
-        within_factor *= designer_multiplier
+        within_factor *= row["brand_multiplier"]
+    else:
+        within_factor *= row["non_brand_multiplier"]
 
-    within_factor *= garment_price_per_year.loc[year, "relative_price_index"]
+    within_factor *= garment_price_per_year.loc[
+        year, "relative_price_index"
+    ]
 
     return within_factor
+
 
 def draw_garment_quality(
     year,
@@ -404,7 +405,7 @@ def draw_garment_quality(
 
     The baseline quality is taken from the corresponding garment
     type, gender, and year. If gender-specific data are available,
-    the corresponding gender is used. Otherwise, the "All" category
+    the corresponding gender is used. Otherwise, the "all" category
     is used.
 
     Individual heterogeneity is added using a zero-centred normal
@@ -455,3 +456,25 @@ def draw_garment_quality(
     )
 
     return garment_quality
+
+def draw_garment_fit(garment_type, gender, base_garment_fit_distribution, garment_fit_percentiles):
+    # 1. Get baseline risk for garment type and gender
+    gender_col = f"{gender.lower()}_base_risk"
+    base_risk = base_garment_fit_distribution.loc[garment_type, gender_col]
+
+    # 2. Draw a random percentile
+    u = np.random.uniform(0, 1)
+
+    # 3. Get the gender-specific percentile distribution
+    df = garment_fit_percentiles[
+        garment_fit_percentiles["gender"] == gender.capitalize()
+    ].sort_values("percentile")
+
+    percentiles = np.r_[0, df["percentile"].to_numpy(), 1]
+    values = np.r_[-1, df["value"].to_numpy(), 1]
+
+    # 4. Interpolate to get heterogeneity
+    heterogeneity = np.interp(u, percentiles, values)
+
+    # 5. Combine baseline risk and heterogeneity
+    return base_risk + heterogeneity
