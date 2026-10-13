@@ -46,6 +46,67 @@ def draw_age_and_gender(
         for i in sampled_categories
     ]
 
+def draw_education(
+    year,
+    age,
+    gender,
+    education_distributions
+):
+    """
+    Randomly assign an education level based on year, age group,
+    and gender, using the normalized education distributions.
+
+    Returns one of:
+    Primary, Secondary, High school, Bachelor, Master.
+    """
+
+    # Map exact age to the age groups used in the education data
+    age_group = get_education_age_group(age)
+
+    # Select the education distribution for the requested year
+    distribution = education_distributions[year]
+
+    # Get education probabilities for the agent's age group and gender
+    education_levels = [
+        "Primary",
+        "Secondary",
+        "High school",
+        "Bachelor",
+        "Master"
+    ]
+
+    probabilities = distribution.loc[
+        education_levels,
+        (age_group, gender)
+    ].to_numpy(dtype=float).ravel()
+    
+    # Draw an education level based on the probabilities
+    return np.random.choice(
+        education_levels,
+        p=probabilities
+    )
+
+
+def get_education_age_group(age):
+    """
+    Map an agent's exact age to the age group used in the
+    education distribution data. Ages 75 and older use the
+    65-75 age group.
+    """
+
+    if age < 25:
+        return "15-25"
+    elif age < 35:
+        return "25-35"
+    elif age < 45:
+        return "35-45"
+    elif age < 55:
+        return "45-55"
+    elif age < 65:
+        return "55-65"
+    else:
+        return "65-75"
+
 def draw_income(
     year,
     age,
@@ -295,8 +356,11 @@ def get_repair_age_group(age):
 def draw_garment_purchases(
     age,
     gender,
-    purchase_percentiles
+    year,
+    purchase_percentiles,
+    relative_garment_purchases
 ):
+    # Determine age group
     if age < 25:
         age_group = "15-24"
     elif age < 40:
@@ -306,20 +370,23 @@ def draw_garment_purchases(
     else:
         age_group = "55-70"
 
-    distribution = purchase_percentiles.loc[
-        age_group,
-        gender
-    ]
+    # Get purchase distribution for this age group and gender
+    distribution = purchase_percentiles.loc[age_group, gender]
 
+    # Draw a random percentile and interpolate the number of pieces
     percentile = np.random.uniform(0, 1)
-
     pieces = np.interp(
         percentile,
         distribution.index.to_numpy(),
         distribution.to_numpy()
     )
 
-    return round(pieces)
+    # Adjust for yearly differences in garment purchases
+    relative_score = relative_garment_purchases.loc[year, "normalized quantity per person"]
+    adjusted_pieces = pieces * relative_score
+
+    # Round only after applying the yearly adjustment
+    return round(adjusted_pieces)
 
 def draw_garment_type(
     gender,
@@ -342,6 +409,25 @@ def draw_garment_type(
     )
 
     return garment_type
+
+
+def draw_occasionality(garment_type, occasionality_by_garment_type):
+    """
+    Randomly determine whether a garment is for casual (0) or occasional (1) wear.
+
+    Each garment has a probability of being occasional wear based on the garment type.
+    """
+    
+    occasional_prob = occasionality_by_garment_type.loc[
+        garment_type, "occasional"
+    ] / 100
+
+    occasionality = np.random.choice(
+        [1, 0],
+        p=[occasional_prob, 1-occasional_prob]
+    )
+    
+    return occasionality
 
 def draw_brand():
     """
