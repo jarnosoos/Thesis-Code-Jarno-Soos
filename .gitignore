@@ -15,3 +15,4 @@ env/
 .DS_Store
 Thumbs.db
 Raw data/Garment prices/transactions_train.csv
+Raw data/The Netherlands/Garment prices/transactions_train.csv

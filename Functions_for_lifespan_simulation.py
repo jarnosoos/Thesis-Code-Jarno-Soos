@@ -46,6 +46,7 @@ def draw_age_and_gender(
         for i in sampled_categories
     ]
 
+
 def draw_education(
     year,
     age,
@@ -56,18 +57,19 @@ def draw_education(
     Randomly assign an education level based on year, age group,
     and gender, using the normalized education distributions.
 
-    Returns one of:
-    Primary, Secondary, High school, Bachelor, Master.
+    If 'Below primary' is absent from the data, its probability
+    is set to zero.
     """
 
-    # Map exact age to the age groups used in the education data
+    # Map exact age to the age group used in the education data
     age_group = get_education_age_group(age)
 
     # Select the education distribution for the requested year
     distribution = education_distributions[year]
 
-    # Get education probabilities for the agent's age group and gender
+    # Define the desired education-level order
     education_levels = [
+        "Below primary",
         "Primary",
         "Secondary",
         "High school",
@@ -75,17 +77,21 @@ def draw_education(
         "Master"
     ]
 
-    probabilities = distribution.loc[
-        education_levels,
-        (age_group, gender)
-    ].to_numpy(dtype=float).ravel()
-    
-    # Draw an education level based on the probabilities
+    # Get probabilities for the requested age group and gender
+    probabilities = (
+        distribution
+        .reindex(education_levels)
+        .loc[:, (age_group, gender)]
+        .fillna(0)
+        .to_numpy(dtype=float)
+        .ravel()
+    )
+
+    # Draw an education level
     return np.random.choice(
         education_levels,
         p=probabilities
     )
-
 
 def get_education_age_group(age):
     """

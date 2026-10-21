@@ -1,0 +1,13 @@
+# India Labour Observatory, PLFS 2025 tables, Table 3.1: Persons aged 15+ by level of general education. persons aged 15+; per cent (computed by the observatory from MoSPI's PLFS 2025 unit-level records; as printed, rounded; every table unrounded: /data/plfs-2025/plfs-2025-tables.csv)
+"row","total Men","total Men SE","total Women","total Women SE","total Everyone","total Everyone SE","rural Men","rural Men SE","rural Women","rural Women SE","rural Everyone","rural Everyone SE","urban Men","urban Men SE","urban Women","urban Women SE","urban Everyone","urban Everyone SE"
+"Not literate",14.4,0.1,29.1,0.1,21.8,0.1,17.9,0.2,34.8,0.2,26.5,0.2,7.6,0.1,17.1,0.2,12.3,0.1
+"Literate, without formal schooling",0.2,0.0,0.2,0.0,0.2,0.0,0.2,0.0,0.2,0.0,0.2,0.0,0.1,0.0,0.2,0.0,0.2,0.0
+"Below primary",4.7,0.1,5.0,0.1,4.9,0.1,5.4,0.1,5.5,0.1,5.4,0.1,3.4,0.1,4.0,0.1,3.7,0.1
+"Primary",11.9,0.1,11.6,0.1,11.8,0.1,13.0,0.1,12.2,0.1,12.6,0.1,9.8,0.1,10.5,0.1,10.2,0.1
+"Middle",20.9,0.1,16.9,0.1,18.9,0.1,22.6,0.2,17.5,0.1,20.0,0.1,17.6,0.2,15.6,0.2,16.6,0.1
+"Secondary",15.7,0.1,12.4,0.1,14.1,0.1,15.2,0.1,11.5,0.1,13.3,0.1,16.8,0.2,14.3,0.1,15.6,0.1
+"Higher secondary",14.2,0.1,11.6,0.1,12.8,0.1,13.4,0.1,10.3,0.1,11.8,0.1,15.6,0.2,14.2,0.1,14.9,0.1
+"Diploma or certificate",2.2,0.0,0.8,0.0,1.4,0.0,1.7,0.0,0.6,0.0,1.1,0.0,3.0,0.1,1.2,0.0,2.1,0.0
+"Graduate",12.4,0.1,9.3,0.1,10.8,0.1,8.7,0.1,6.0,0.1,7.3,0.1,19.8,0.2,16.3,0.2,18.1,0.2
+"Postgraduate and above",3.4,0.1,3.1,0.0,3.3,0.0,1.9,0.1,1.5,0.0,1.7,0.0,6.3,0.1,6.6,0.1,6.5,0.1
+"Secondary and above",47.8,0.2,37.2,0.1,42.4,0.1,40.9,0.2,29.9,0.2,35.2,0.2,61.5,0.3,52.6,0.3,57.1,0.3
