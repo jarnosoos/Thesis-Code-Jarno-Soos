@@ -113,91 +113,112 @@ def get_education_age_group(age):
     else:
         return "65-75"
 
-def draw_income(
-    year,
-    age,
-    gender,
-    income_distributions
-):
+def draw_income(year, age, gender, income_distributions):
     """
-    Randomly assign an income based on year, age group, and gender.
-
-    The income percentile is randomly drawn between 0 and 1.
-    Available percentile values are interpolated, while values
-    below p5 and above p95 are linearly extrapolated.
+    Draw an income using percentile and age-group categories
+    inferred from the selected year's income distribution.
     """
-
-    # Map exact age to the age groups used in the income data
-    age_group = get_income_age_group(age)
-
-    # Select the income distribution for the requested year
     distribution = income_distributions[year]
 
-    percentiles = np.array([
-        0.05, 0.15, 0.25, 0.35, 0.45,
-        0.55, 0.65, 0.75, 0.85, 0.95
+    # Infer available age groups and genders from column levels
+    available_age_groups = (
+        distribution.columns.get_level_values(0).unique().tolist()
+    )
+    available_genders = (
+        distribution.columns.get_level_values(1).unique().tolist()
+    )
+
+    age_group = get_income_age_group(age, available_age_groups)
+
+    if gender not in available_genders:
+        raise ValueError(f"Gender {gender!r} is not available")
+
+    # Infer percentile probabilities from index labels
+    percentile_labels = distribution.index.astype(str)
+    probabilities = np.array([
+        int(label.lower().removeprefix("p")) / 100
+        for label in percentile_labels
     ])
 
-    # Select the income values for the agent's age group and gender
-    incomes = np.array([
-        distribution.loc["p05", (age_group, gender)],
-        distribution.loc["p15", (age_group, gender)],
-        distribution.loc["p25", (age_group, gender)],
-        distribution.loc["p35", (age_group, gender)],
-        distribution.loc["p45", (age_group, gender)],
-        distribution.loc["p55", (age_group, gender)],
-        distribution.loc["p65", (age_group, gender)],
-        distribution.loc["p75", (age_group, gender)],
-        distribution.loc["p85", (age_group, gender)],
-        distribution.loc["p95", (age_group, gender)],
-    ])
+    # Sort percentiles by probability
+    order = np.argsort(probabilities)
+    probabilities = probabilities[order]
+    percentile_labels = percentile_labels[order]
 
-    # Draw the agent's position in the income distribution
+    incomes = distribution.loc[
+        percentile_labels, (age_group, gender)
+    ].to_numpy(dtype=float)
+
+    if len(probabilities) < 2 or np.any(np.diff(probabilities) <= 0):
+        raise ValueError("At least two unique percentiles are required")
+
+    # Draw percentile position
     u = np.random.uniform(0, 1)
 
-    # Extrapolate below p5 using the p5-p15 slope
-    if u < 0.05:
-        slope = (incomes[1] - incomes[0]) / (0.15 - 0.05)
-        income = incomes[0] + slope * (u - 0.05)
-
-    # Interpolate between the available percentile values
-    elif u <= 0.95:
-        income = np.interp(
-            u,
-            percentiles,
-            incomes
+    if u < probabilities[0]:
+        slope = (
+            (incomes[1] - incomes[0])
+            / (probabilities[1] - probabilities[0])
         )
+        income = incomes[0] + slope * (u - probabilities[0])
 
-    # Extrapolate above p95 using the p85-p95 slope
+    elif u <= probabilities[-1]:
+        income = np.interp(u, probabilities, incomes)
+
     else:
-        slope = (incomes[-1] - incomes[-2]) / (0.95 - 0.85)
-        income = incomes[-1] + slope * (u - 0.95)
+        slope = (
+            (incomes[-1] - incomes[-2])
+            / (probabilities[-1] - probabilities[-2])
+        )
+        income = incomes[-1] + slope * (u - probabilities[-1])
 
-    # Make sure to have no negative incomes and round
     return round(max(0, income))
 
-def get_income_age_group(age):
-    """
-    Helper function to map an agent's exact age to the age group
-    used in the income distribution data.
-    """
+import re
 
-    if age < 25:
-        return "15-25"
-    elif age < 35:
-        return "25-35"
-    elif age < 45:
-        return "35-45"
-    elif age < 55:
-        return "45-55"
-    elif age < 65:
-        return "55-65"
-    elif age < 75:
-        return "65-75"
-    elif age < 85:
-        return "75-85"
-    else:
-        return "85+"
+def get_income_age_group(age, available_age_groups):
+    """
+    Infer the appropriate age group from the dataset's labels.
+
+    Supports:
+      - Consecutive age bands: 0-15, 15-25, 25-35
+      - Integer age bands: 15-19, 20-24, 25-29
+      - Open-ended bands: 60+, 85+
+    """
+    groups = []
+
+    for group in available_age_groups:
+        label = str(group)
+        numbers = [int(n) for n in re.findall(r"\d+", label)]
+
+        if "+" in label:
+            groups.append((numbers[0], float("inf"), group, True))
+        elif len(numbers) >= 2:
+            lower, upper = numbers[:2]
+
+            # Bands such as 15-19 include both endpoints.
+            # Bands such as 15-25 are interpreted as [15, 25).
+            inclusive_upper = upper - lower == 4
+
+            groups.append((lower, upper, group, inclusive_upper))
+
+    # Prefer the group with the highest lower boundary if
+    # age bands share a boundary.
+    matches = []
+
+    for lower, upper, group, inclusive_upper in groups:
+        if lower <= age and (
+            age <= upper if inclusive_upper else age < upper
+        ):
+            matches.append((lower, group))
+
+    if matches:
+        return max(matches, key=lambda x: x[0])[1]
+
+    raise ValueError(
+        f"No age group found for age {age}. "
+        f"Available groups: {available_age_groups}"
+    )
 
 def draw_environmental_awareness(
     year,
