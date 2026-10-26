@@ -1,0 +1,12 @@
+garment_type;weight_reference;average_weight;sd_weight;cv_weight
+T-shirts;T-shirts;141.0;58.0;0.41134751773049644
+Blouses/shirts;Long sleeved shirts;216.0;82.0;0.37962962962962965
+Jumpers/sweaters;Sweaters;400.0;155.0;0.3875
+Suits;Blazers;472.0;148.0;0.3135593220338983
+Jeans;Jeans;482.0;149.0;0.3091286307053942
+Trousers/pants;Long trousers;371.0;132.0;0.3557951482479784
+Skirts;Long trousers;371.0;132.0;0.3557951482479784
+Dresses;Dresses;293.0;174.0;0.5938566552901023
+Jackets/Blazers;Blazers;472.0;148.0;0.3135593220338983
+Coats;Coats;853.0;385.0;0.451348182883939
+Underwear briefs/boxers and socks;Average CV;;;0.4073666786242761
