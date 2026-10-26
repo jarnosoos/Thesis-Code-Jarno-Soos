@@ -384,6 +384,7 @@ def get_repair_age_group(age):
     else:
         return "55-70"
 
+
 def draw_garment_purchases(
     age,
     gender,
@@ -391,29 +392,44 @@ def draw_garment_purchases(
     purchase_percentiles,
     relative_garment_purchases
 ):
-    # Determine age group
-    if age < 25:
-        age_group = "15-24"
-    elif age < 40:
-        age_group = "25-39"
-    elif age < 55:
-        age_group = "40-54"
-    else:
-        age_group = "55-70"
+    # Use age- and gender-specific distribution if available;
+    # otherwise, use the pooled purchase distribution.
+    if isinstance(purchase_percentiles.index, pd.MultiIndex):
+        if age < 25:
+            age_group = "15-24"
+        elif age < 40:
+            age_group = "25-39"
+        elif age < 55:
+            age_group = "40-54"
+        else:
+            age_group = "55-70"
 
-    # Get purchase distribution for this age group and gender
-    distribution = purchase_percentiles.loc[age_group, gender]
+        distribution = purchase_percentiles.loc[
+            age_group, gender
+        ]
+    else:
+        # Pooled distribution, independent of age and gender
+        if isinstance(purchase_percentiles, pd.Series):
+            distribution = purchase_percentiles
+        elif "purchased_items" in purchase_percentiles.columns:
+            distribution = purchase_percentiles["purchased_items"]
+        else:
+            distribution = purchase_percentiles.iloc[:, 0]
 
     # Draw a random percentile and interpolate the number of pieces
     percentile = np.random.uniform(0, 1)
+
     pieces = np.interp(
         percentile,
-        distribution.index.to_numpy(),
-        distribution.to_numpy()
+        distribution.index.to_numpy(dtype=float),
+        distribution.to_numpy(dtype=float)
     )
 
     # Adjust for yearly differences in garment purchases
-    relative_score = relative_garment_purchases.loc[year, "normalized quantity per person"]
+    relative_score = relative_garment_purchases.loc[
+        year, "normalized quantity per person"
+    ]
+
     adjusted_pieces = pieces * relative_score
 
     # Round only after applying the yearly adjustment
