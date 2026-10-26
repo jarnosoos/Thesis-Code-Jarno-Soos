@@ -1,4 +1,6 @@
 import numpy as np
+import pandas as pd
+import re
 
 def draw_age_and_gender(
     n_agents,
@@ -174,8 +176,6 @@ def draw_income(year, age, gender, income_distributions):
 
     return round(max(0, income))
 
-import re
-
 def get_income_age_group(age, available_age_groups):
     """
     Infer the appropriate age group from the dataset's labels.
@@ -284,34 +284,40 @@ def draw_fashion_awareness(
     """
     Randomly assign an individual's fashion awareness value.
 
-    Fashion awareness represents the percentage of income spent
-    on clothing. The mean value is determined by year, age group,
-    and gender. Individual heterogeneity is introduced using a
-    lognormal distribution calibrated to the observed relative
-    variation in clothing expenditure.
+    Supports two input formats:
+    1. Age- and gender-specific data with MultiIndex columns:
+       (age_group, gender)
+    2. Gender-specific data with columns:
+       gender
+
+    Individual heterogeneity is introduced using a lognormal
+    distribution calibrated to the observed relative variation
+    in clothing expenditure.
     """
 
-    # Map exact age to the age groups used in the fashion awareness data
-    age_group = get_fashion_age_group(age)
-
     # Select the mean fashion awareness for the agent
-    yearly_mean = fashion_awareness.loc[
-        year,
-        (age_group, gender)
-    ]
+    if isinstance(fashion_awareness.columns, pd.MultiIndex):
+        # Data distinguishes between age groups and gender
+        age_group = get_fashion_age_group(age)
 
-    # Coefficient of variation based on CBS clothing expenditure data
+        yearly_mean = fashion_awareness.loc[
+            year,
+            (age_group, gender)
+        ]
+    else:
+        # Data distinguishes only between gender
+        yearly_mean = fashion_awareness.loc[
+            year,
+            gender
+        ]
+
+    # Coefficient of variation based on clothing expenditure data
     cv = 5.7 / 4.2
 
     # Convert the coefficient of variation to lognormal parameters
-    sigma_log = np.sqrt(
-        np.log(1 + cv**2)
-    )
+    sigma_log = np.sqrt(np.log(1 + cv**2))
 
-    mu_log = (
-        np.log(yearly_mean)
-        - 0.5 * sigma_log**2
-    )
+    mu_log = np.log(yearly_mean) - 0.5 * sigma_log**2
 
     # Draw individual fashion awareness
     awareness = np.random.lognormal(
@@ -344,29 +350,27 @@ def get_fashion_age_group(age):
         return "75+"
 
 def draw_repair_skill(
-    year,
-    age,
-    gender,
-    repair_skill_latent_means
-):
-    """
-    Randomly assign an individual's latent repair-skill score
-    based on year, age group, and gender.
-    """
-
-    age_group = get_repair_age_group(age)
-
-    yearly_mean = repair_skill_latent_means.loc[
         year,
-        (age_group, gender)
-    ]
+        age,
+        gender,
+        repair_skill_latent_means
+        ):
+    
+    """
+    Randomly assign an individual's latent repair-skill score.
+    """
 
-    repair_skill = np.random.normal(
-        loc=yearly_mean,
-        scale=1
-    )
+    if isinstance(repair_skill_latent_means.columns, pd.MultiIndex):
+        age_group = get_repair_age_group(age)
+        mean = repair_skill_latent_means.loc[
+            year, (age_group, gender)
+        ]
+    elif year in repair_skill_latent_means.index:
+        mean = repair_skill_latent_means.loc[year, gender]
+    else:
+        mean = repair_skill_latent_means.loc[gender, "repair_skill_mean"]
 
-    return round(repair_skill, 2)
+    return round(np.random.normal(loc=mean, scale=1), 2)
 
 def get_repair_age_group(age):
     """Return the repair-skill age group corresponding to an exact age."""
