@@ -174,7 +174,7 @@ def draw_income(year, age, gender, income_distributions):
         )
         income = incomes[-1] + slope * (u - probabilities[-1])
 
-    return round(max(0, income))
+    return round(max(0, income), 1)
 
 def get_income_age_group(age, available_age_groups):
     """
@@ -480,13 +480,13 @@ def draw_brand():
     """
     Randomly determine whether a garment is a designer/luxury brand.
 
-    Each garment has a 16% probability of being a designer/luxury brand
+    Each garment has a 17% probability of being a designer/luxury brand
     and an 84% probability of not being one.
     """
 
     brand = np.random.choice(
         [1, 0],
-        p=[0.16, 0.84]
+        p=[0.17, 0.83]
     )
 
     return brand
@@ -506,7 +506,8 @@ def draw_within_price(
 
     cv = row["price_cv"]
 
-    sigma_log = np.sqrt(np.log1p(cv**2))
+    cv_resid = cv * np.sqrt(1 - 0.15)
+    sigma_log = np.sqrt(np.log1p(cv_resid**2))
     mu_log = -0.5 * sigma_log**2
 
     within_factor = np.random.lognormal(
@@ -592,7 +593,7 @@ def draw_garment_quality(
 
 def draw_garment_fit(garment_type, gender, base_garment_fit_distribution, garment_fit_percentiles):
     # 1. Get baseline risk for garment type and gender
-    gender_col = f"{gender.lower()}_base_risk"
+    gender_col = f"{gender}_base_risk"
     base_risk = base_garment_fit_distribution.loc[garment_type, gender_col]
 
     # 2. Draw a random percentile
@@ -600,7 +601,7 @@ def draw_garment_fit(garment_type, gender, base_garment_fit_distribution, garmen
 
     # 3. Get the gender-specific percentile distribution
     df = garment_fit_percentiles[
-        garment_fit_percentiles["gender"] == gender.capitalize()
+        garment_fit_percentiles["gender"] == gender
     ].sort_values("percentile")
 
     percentiles = np.r_[0, df["percentile"].to_numpy(), 1]
