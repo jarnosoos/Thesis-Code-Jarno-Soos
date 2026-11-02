@@ -1,0 +1,27 @@
+parameter,value
+price_bin_0,0.0
+price_bin_1,0.019219054385172588
+price_bin_2,0.08597747083485144
+price_bin_3,0.21654680273319432
+price_bin_4,3.8982420163590668
+income_bin_0,0.0
+income_bin_1,5.233333333333325
+income_bin_2,35.1
+income_bin_3,190.8
+fashion_awareness_bin_0,0.05
+fashion_awareness_bin_1,0.88
+fashion_awareness_bin_2,1.7
+fashion_awareness_bin_3,2.96
+fashion_awareness_bin_4,5.79
+fashion_awareness_bin_5,190.6
+adjusted_baseline_T-shirts,6.97141649858814
+adjusted_baseline_Blouses/shirts,6.118865761689291
+adjusted_baseline_Jumpers/sweaters,7.322920568122041
+adjusted_baseline_Suits,9.942572463768116
+adjusted_baseline_Jeans,4.0568036053130925
+adjusted_baseline_Trousers/pants,5.385813651137595
+adjusted_baseline_Skirts,7.803497572815535
+adjusted_baseline_Dresses,8.160073966942148
+adjusted_baseline_Jackets/Blazers,6.939849377123442
+adjusted_baseline_Coats,7.243349685534591
+adjusted_baseline_Underwear briefs/boxers and socks,5.239406798775576
