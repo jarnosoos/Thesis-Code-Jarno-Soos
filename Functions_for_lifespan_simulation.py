@@ -1,9 +1,14 @@
+from pathlib import Path
 import numpy as np
 import pandas as pd
 import re
 from scipy.optimize import minimize, brentq
 from scipy.special import expit, softmax, logsumexp
 import ast
+import matplotlib.pyplot as plt
+
+calibration_results = Path.cwd() / "Calibration results"
+calibration_results.mkdir(exist_ok=True)
 
 def draw_age_and_gender(
     n_agents,
@@ -948,7 +953,7 @@ def save_disposal_reason_model_parameters(
         })
 
     pd.DataFrame(rows).to_csv(
-        f"disposal_reason_model_{year}.csv",
+        calibration_results / f"disposal_reason_model_{year}.csv",
         index=False
     )
 
@@ -962,7 +967,7 @@ def draw_disposal_reasons(results, model_file="disposal_reason_model_2022.csv", 
     rng=np.random.default_rng(random_number)
 
     # 1. Load saved model parameters
-    saved = pd.read_csv(model_file)
+    saved = pd.read_csv(calibration_results / model_file)
     parameters = dict(zip(saved["parameter"], saved["value"]))
 
     intercepts = np.array(ast.literal_eval(parameters["intercepts"]))
@@ -1350,7 +1355,7 @@ def save_repair_model_parameters(
         })
 
     pd.DataFrame(rows).to_csv(
-        f"repair_model_{year}{id_suffix}.csv",
+        calibration_results / f"repair_model_{year}{id_suffix}.csv",
         index=False
     )
 
@@ -1373,7 +1378,7 @@ def draw_repair(
     # 1. Load saved model parameters
     # --------------------------------------------------
 
-    saved = pd.read_csv(model_file)
+    saved = pd.read_csv(calibration_results / model_file)
 
     parameters = dict(zip(saved["parameter"], saved["value"]))
 
@@ -1439,19 +1444,30 @@ def draw_repair(
 
     return agents, garments
 
-def build_sustainable_disposal_model(
+def build_sustainable_disposal_pathway_model(
     creation_function,
     year,
     shared_parameters,
     country_parameters,
     id_suffix,
     target_sustainable_disposal_rate,
+    target_pathway_rates,
     convenience_data
 ):
     """
-    Build and calibrate a discard vs sustainable disposal model.
+    Build and calibrate the complete disposal model.
 
-    Discarding is the complement of sustainable disposal.
+    Stage 1:
+        Calibrate sustainable disposal probabilities.
+
+    Stage 2:
+        Calibrate sustainable disposal pathway probabilities.
+
+    Both stages use the same independent reference population.
+    Actual sustainable disposal outcomes are not used for
+    pathway calibration.
+
+    All calibrated parameters are saved in one CSV file.
     """
 
     # --------------------------------------------------
@@ -1488,7 +1504,8 @@ def build_sustainable_disposal_model(
 
     owner_attributes = [
         "fashion_awareness",
-        "environmental_awareness"
+        "environmental_awareness",
+        "charity_concern"
     ]
 
     if id_suffix == "-in":
@@ -1502,7 +1519,7 @@ def build_sustainable_disposal_model(
         )
 
     # --------------------------------------------------
-    # 3. Identify calibration population
+    # 3. Identify reference calibration population
     # --------------------------------------------------
 
     mask = garments["id"].astype(str).str.endswith(id_suffix)
@@ -1515,10 +1532,10 @@ def build_sustainable_disposal_model(
     calibration_garments = garments.loc[mask].copy()
 
     # --------------------------------------------------
-    # 4. Normalize continuous attributes
+    # 4. Normalize sustainable disposal attributes
     # --------------------------------------------------
 
-    attributes = [
+    sustainable_attributes = [
         "fashion_awareness",
         "environmental_awareness",
         "quality",
@@ -1526,14 +1543,14 @@ def build_sustainable_disposal_model(
     ]
 
     if id_suffix == "-in":
-        attributes += ["income", "education"]
+        sustainable_attributes += ["income", "education"]
 
     # Normalize using the relevant calibration population only
     calibration_mask = garments["id"].astype(str).str.endswith(id_suffix)
 
-    garments, scaling_parameters = normalize_attributes(
+    garments_normalized, sustainable_scaling_parameters = normalize_attributes(
         garments,
-        attributes,
+        sustainable_attributes,
         mask=calibration_mask
     )
 
@@ -1555,12 +1572,12 @@ def build_sustainable_disposal_model(
 
     target_discard_rate = 1 - target_sustainable_disposal_rate
 
-    calibrated_beta, alpha, calibration = calibrate_sustainable_disposal_model(
-        garments.loc[mask],
-        target_discard_rate,
-        id_suffix,
-        price_q25,
-        price_q75
+    calibrated_beta, alpha, sustainable_calibration = calibrate_sustainable_disposal_model(
+        garments=garments_normalized.loc[mask],
+        target_discard_rate=target_discard_rate,
+        id_suffix=id_suffix,
+        price_q25=price_q25,
+        price_q75=price_q75
     )
 
     # --------------------------------------------------
@@ -1572,20 +1589,56 @@ def build_sustainable_disposal_model(
         )
 
     # --------------------------------------------------
-    # 8. Save model parameters
+    # 8. Normalize sustainable disposal pathway attributes
+    # --------------------------------------------------
+
+    pathway_attributes = [
+        "fashion_awareness",
+        "charity_concern"
+    ]
+
+    pathway_garments, pathway_scaling_parameters = (
+        normalize_attributes(
+            calibration_garments.copy(),
+            pathway_attributes
+        )
+    )
+
+    # --------------------------------------------------
+    # 9. Calibrate disposal pathway model
+    # --------------------------------------------------
+
+    calibrated_pathway_coefficients, pathway_intercepts, pathway_calibration = (
+        calibrate_disposal_pathway_model(
+            garments=pathway_garments,
+            target_pathway_rates=target_pathway_rates
+        )
+    )
+
+    # --------------------------------------------------
+    # 10. Save both models in one CSV
     # --------------------------------------------------
 
     save_sustainable_disposal_model_parameters(
         year=year,
         id_suffix=id_suffix,
+
+        # Sustainable disposal model
         target_discard_rate=target_discard_rate,
         calibrated_beta=calibrated_beta,
         alpha=alpha,
-        calibration=calibration,
-        scaling_parameters=scaling_parameters,
+        sustainable_calibration=sustainable_calibration,
+        sustainable_scaling_parameters=sustainable_scaling_parameters,
         price_q25=price_q25,
         price_q75=price_q75,
-        reference_recovery_rate=reference_recovery_rate
+        reference_recovery_rate=reference_recovery_rate,
+
+        # Disposal pathway model
+        target_pathway_rates=target_pathway_rates,
+        calibrated_pathway_coefficients=calibrated_pathway_coefficients,
+        pathway_intercepts=pathway_intercepts,
+        pathway_calibration=pathway_calibration,
+        pathway_scaling_parameters=pathway_scaling_parameters
     )
 
 def predict_discard_probabilities(
@@ -1872,331 +1925,6 @@ def calibrate_sustainable_disposal_model(
     }
 
     return beta, alpha, calibration
-
-def save_sustainable_disposal_model_parameters(
-    year,
-    id_suffix,
-    target_discard_rate,
-    calibrated_beta,
-    alpha,
-    calibration,
-    scaling_parameters,
-    price_q25,
-    price_q75,
-    reference_recovery_rate
-):
-    """
-    Save disposal model parameters and normalization values.
-    """
-
-    model_parameters = {
-        "year": year,
-        "id_suffix": id_suffix,
-        "target_discard_rate": target_discard_rate,
-        "intercept": alpha,
-        "coefficients": calibrated_beta.tolist(),
-        "expected_discard_rate": calibration["expected_discard_rate"],
-        "optimization_loss": calibration["objective_value"],
-        "population_size": calibration["population_size"],
-        "underwear_garments": calibration["underwear_garments"],
-        "price_q25": price_q25,
-        "price_q75": price_q75,
-        "underwear_odds_multiplier": 3.34,
-        "low_vs_high_price_odds_multiplier": 1.36,
-        "reference_recovery_rate": reference_recovery_rate
-    }
-
-    rows = [
-        {"parameter": key, "value": str(value)}
-        for key, value in model_parameters.items()
-    ]
-
-    # Add normalization parameters
-    for col, values in scaling_parameters.items():
-
-        rows.append({
-            "parameter": col + "_mean",
-            "value": values["mean"]
-        })
-
-        rows.append({
-            "parameter": col + "_std",
-            "value": values["std"]
-        })
-
-    # Add correlation diagnostics
-    for attribute, row in calibration["diagnostics"].iterrows():
-
-        rows.append({
-            "parameter": attribute + "_target_correlation",
-            "value": row["target_correlation"]
-        })
-
-        rows.append({
-            "parameter": attribute + "_achieved_correlation",
-            "value": row["achieved_correlation"]
-        })
-
-    pd.DataFrame(rows).to_csv(
-        f"sustainable_disposal_model_{year}{id_suffix}.csv",
-        index=False
-    )
-
-def draw_sustainable_disposal(
-    results,
-    model_file,
-    convenience_data,
-    year,
-    random_number=39
-):
-    """
-    Assign discard and sustainable disposal outcomes to garments
-    using the calibrated sustainable disposal model.
-
-    The saved reference-year parameters are reused in subsequent
-    years. The annual convenience adjustment is applied after
-    calculating the base discard probabilities.
-    """
-
-    rng = np.random.default_rng(random_number)
-
-    # --------------------------------------------------
-    # 1. Load saved model parameters
-    # --------------------------------------------------
-
-    saved = pd.read_csv(model_file)
-
-    parameters = dict(zip(saved["parameter"], saved["value"]))
-
-    intercept = float(parameters["intercept"])
-
-    coefficients = np.array(
-        ast.literal_eval(parameters["coefficients"])
-    )
-
-    id_suffix = parameters["id_suffix"]
-
-    price_q25 = float(parameters["price_q25"])
-    price_q75 = float(parameters["price_q75"])
-
-    reference_recovery_rate = float(
-        parameters["reference_recovery_rate"]
-    )
-
-    # --------------------------------------------------
-    # 2. Calculate annual convenience change
-    # --------------------------------------------------
-    
-    current_recovery_rate = float(
-        convenience_data.loc[year, "recovery rate"]
-    )
-
-    convenience_change = (
-        current_recovery_rate - reference_recovery_rate
-    ) / reference_recovery_rate
-
-    # --------------------------------------------------
-    # 3. Retrieve agents and garments
-    # --------------------------------------------------
-
-    agents = results[0]
-    garments = results[1].copy()
-
-    # --------------------------------------------------
-    # 3. Map owner attributes to garments
-    # --------------------------------------------------
-
-    education_mapping = {
-        "Below primary": 0,
-        "Primary": 1,
-        "Secondary": 2,
-        "High school": 3,
-        "Bachelor": 4,
-        "Master": 5
-    }
-
-    if id_suffix == "-in":
-
-        agents["education"] = agents["education_level"].map(
-            education_mapping
-        )
-
-    owner_attributes = [
-        "fashion_awareness",
-        "environmental_awareness"
-    ]
-
-    if id_suffix == "-in":
-        owner_attributes += ["income", "education"]
-
-    for attribute in owner_attributes:
-
-        owner_values = agents.set_index("id")[attribute]
-
-        garments[attribute] = garments["owner_id"].map(
-            owner_values
-        )
-
-    # --------------------------------------------------
-    # 4. Calculate garment price
-    # --------------------------------------------------
-
-    garments["price"] = (
-        garments["within_type_price"]
-        * garments["between_type_price"]
-    )
-
-    # --------------------------------------------------
-    # 5. Normalize using saved calibration means and SDs
-    # --------------------------------------------------
-
-    attributes = [
-        "fashion_awareness",
-        "environmental_awareness",
-        "quality",
-        "price"
-    ]
-
-    if id_suffix == "-in":
-        attributes += ["income", "education"]
-
-    for col in attributes:
-
-        mean = float(parameters[col + "_mean"])
-        std = float(parameters[col + "_std"])
-
-        garments[col + "_z"] = (
-            garments[col] - mean
-        ) / std
-
-    # --------------------------------------------------
-    # 6. Calculate discard probabilities
-    # --------------------------------------------------
-
-    probabilities = predict_discard_probabilities(
-        alpha=intercept,
-        beta=coefficients,
-        garments=garments,
-        id_suffix=id_suffix,
-        price_q25=price_q25,
-        price_q75=price_q75,
-        convenience_change=convenience_change
-    )
-
-    garments["discard_probability"] = probabilities
-
-    # --------------------------------------------------
-    # 7. Randomly draw discard outcomes
-    # --------------------------------------------------
-
-    garments["discard"] = rng.binomial(
-        1,
-        probabilities
-    )
-
-    # --------------------------------------------------
-    # 8. Calculate sustainable disposal
-    # --------------------------------------------------
-
-    garments["sustainable_disposal_probability"] = (
-        1 - garments["discard_probability"]
-    )
-
-    garments["sustainable_disposal"] = (
-        1 - garments["discard"]
-    )
-
-    return agents, garments
-
-def build_disposal_pathway_model(
-    results,
-    year,
-    id_suffix,
-    target_pathway_rates
-):
-    """
-    Build and calibrate a sustainable disposal pathway model.
-
-    Only sustainably disposed garments are included in the
-    calibration and pathway assignment.
-    """
-
-    # --------------------------------------------------
-    # 1. Retrieve agents and garments
-    # --------------------------------------------------
-
-    agents = results[0]
-    garments = results[1].copy()
-
-    # --------------------------------------------------
-    # 2. Add owner attributes to garments
-    # --------------------------------------------------
-
-    owner_attributes = [
-        "fashion_awareness",
-        "charity_concern"
-    ]
-
-    for attribute in owner_attributes:
-        owner_values = agents.set_index("id")[attribute]
-
-        garments[attribute] = garments["owner_id"].map(
-            owner_values
-        )
-
-    # --------------------------------------------------
-    # 3. Identify calibration population
-    # --------------------------------------------------
-
-    mask = garments["sustainable_disposal"] == 1
-
-    if mask.sum() < 2:
-        raise ValueError(
-            "Insufficient sustainably disposed garments "
-            "for pathway calibration."
-        )
-
-    # --------------------------------------------------
-    # 4. Normalize attributes
-    # --------------------------------------------------
-
-    attributes = [
-        "fashion_awareness",
-        "charity_concern"
-    ]
-
-    garments, scaling_parameters = normalize_attributes(
-        garments,
-        attributes,
-        mask=mask
-    )
-
-    calibration_garments = garments.loc[mask].copy()
-
-    # --------------------------------------------------
-    # 5. Calibrate pathway model
-    # --------------------------------------------------
-
-    calibrated_coefficients, intercepts, calibration = (
-        calibrate_disposal_pathway_model(
-            garments=calibration_garments,
-            target_pathway_rates=target_pathway_rates
-        )
-    )
-
-    # --------------------------------------------------
-    # 6. Save model parameters
-    # --------------------------------------------------
-
-    save_disposal_pathway_model_parameters(
-        year=year,
-        id_suffix=id_suffix,
-        target_pathway_rates=target_pathway_rates,
-        calibrated_coefficients=calibrated_coefficients,
-        intercepts=intercepts,
-        calibration=calibration,
-        scaling_parameters=scaling_parameters
-    )
 
 def predict_disposal_pathway_probabilities(
     coefficients,
@@ -2527,93 +2255,155 @@ def calibrate_disposal_pathway_model(
 
     return coefficients, intercepts, calibration
 
-def save_disposal_pathway_model_parameters(
+def save_sustainable_disposal_model_parameters(
     year,
     id_suffix,
+    # Sustainable disposal model
+    target_discard_rate,
+    calibrated_beta,
+    alpha,
+    sustainable_calibration,
+    sustainable_scaling_parameters,
+    price_q25,
+    price_q75,
+    reference_recovery_rate,
+    # Disposal pathway model
     target_pathway_rates,
-    calibrated_coefficients,
-    intercepts,
-    calibration,
-    scaling_parameters
+    calibrated_pathway_coefficients,
+    pathway_intercepts,
+    pathway_calibration,
+    pathway_scaling_parameters
 ):
     """
-    Save disposal pathway model parameters and
-    normalization values.
+    Save sustainable disposal and disposal pathway model
+    parameters in one CSV file.
     """
 
-    model_parameters = {
+    rows = []
+
+    def add_parameter(model, parameter, value):
+        rows.append({
+            "model": model,
+            "parameter": parameter,
+            "value": str(value)
+        })
+
+    # --------------------------------------------------
+    # 1. Sustainable disposal model
+    # --------------------------------------------------
+
+    model = "sustainable_disposal"
+
+    sustainable_parameters = {
         "year": year,
         "id_suffix": id_suffix,
-        "coefficients": calibrated_coefficients.tolist(),
-        "intercepts": intercepts.tolist(),
-        "population_size": calibration["population_size"],
-        "optimization_loss": calibration["objective_value"]
+        "target_discard_rate": target_discard_rate,
+        "intercept": alpha,
+        "coefficients": calibrated_beta.tolist(),
+        "expected_discard_rate": (
+            sustainable_calibration["expected_discard_rate"]
+        ),
+        "optimization_loss": (
+            sustainable_calibration["objective_value"]
+        ),
+        "population_size": (
+            sustainable_calibration["population_size"]
+        ),
+        "underwear_garments": (
+            sustainable_calibration["underwear_garments"]
+        ),
+        "price_q25": price_q25,
+        "price_q75": price_q75,
+        "underwear_odds_multiplier": 3.34,
+        "low_vs_high_price_odds_multiplier": 1.36,
+        "reference_recovery_rate": reference_recovery_rate
     }
 
-    # Add target and expected pathway rates.
+    for parameter, value in sustainable_parameters.items():
+        add_parameter(model, parameter, value)
+
+    for col, values in sustainable_scaling_parameters.items():
+        add_parameter(model, col + "_mean", values["mean"])
+        add_parameter(model, col + "_std", values["std"])
+
+    for attribute, diagnostic in (
+        sustainable_calibration["diagnostics"].iterrows()
+    ):
+        add_parameter(
+            model,
+            attribute + "_target_correlation",
+            diagnostic["target_correlation"]
+        )
+        add_parameter(
+            model,
+            attribute + "_achieved_correlation",
+            diagnostic["achieved_correlation"]
+        )
+
+    # --------------------------------------------------
+    # 2. Disposal pathway model
+    # --------------------------------------------------
+
+    model = "disposal_pathways"
+
+    pathway_parameters = {
+        "coefficients": calibrated_pathway_coefficients.tolist(),
+        "intercepts": pathway_intercepts.tolist(),
+        "population_size": pathway_calibration["population_size"],
+        "optimization_loss": pathway_calibration["objective_value"]
+    }
+
+    for parameter, value in pathway_parameters.items():
+        add_parameter(model, parameter, value)
+
     for pathway, rate in target_pathway_rates.items():
+        add_parameter(
+            model,
+            pathway + "_target_rate",
+            rate
+        )
+        add_parameter(
+            model,
+            pathway + "_expected_rate",
+            pathway_calibration["expected_pathway_rates"][pathway]
+        )
 
-        model_parameters[
-            pathway + "_target_rate"
-        ] = rate
+    for col, values in pathway_scaling_parameters.items():
+        add_parameter(model, col + "_mean", values["mean"])
+        add_parameter(model, col + "_std", values["std"])
 
-        model_parameters[
-            pathway + "_expected_rate"
-        ] = calibration["expected_pathway_rates"][pathway]
+    for name, diagnostic in pathway_calibration["diagnostics"].iterrows():
+        add_parameter(
+            model,
+            name + "_target_correlation",
+            diagnostic["target_correlation"]
+        )
+        add_parameter(
+            model,
+            name + "_achieved_correlation",
+            diagnostic["achieved_correlation"]
+        )
 
-    rows = [
-        {
-            "parameter": key,
-            "value": str(value)
-        }
-        for key, value in model_parameters.items()
-    ]
+    # --------------------------------------------------
+    # 3. Save combined CSV
+    # --------------------------------------------------
 
-    # Add normalization parameters.
-    for col, values in scaling_parameters.items():
+    filepath = calibration_results / f"disposal_pathways_{year}{id_suffix}.csv"
 
-        rows.append({
-            "parameter": col + "_mean",
-            "value": values["mean"]
-        })
-
-        rows.append({
-            "parameter": col + "_std",
-            "value": values["std"]
-        })
-
-    # Add correlation diagnostics.
-    for name, row in calibration["diagnostics"].iterrows():
-
-        rows.append({
-            "parameter": name + "_target_correlation",
-            "value": row["target_correlation"]
-        })
-
-        rows.append({
-            "parameter": name + "_achieved_correlation",
-            "value": row["achieved_correlation"]
-        })
-
-    pd.DataFrame(rows).to_csv(
-        f"disposal_pathway_model_{year}{id_suffix}.csv",
-        index=False
-    )
+    pd.DataFrame(rows).to_csv(filepath, index=False)
 
 def draw_disposal_pathway(
     results,
     model_file,
+    convenience_data,
+    year,
     random_number=39
 ):
     """
-    Assign sustainable disposal pathways to garments using
-    the calibrated multinomial disposal pathway model.
+    Draw sustainable disposal outcomes and, conditional on
+    sustainable disposal, the specific disposal pathway.
 
-    Only garments with sustainable_disposal == 1 receive
-    a disposal pathway.
-
-    Saved model parameters and normalization values ensure
-    consistency across years.
+    Both models use parameters from the same CSV file.
     """
 
     rng = np.random.default_rng(random_number)
@@ -2622,20 +2412,32 @@ def draw_disposal_pathway(
     # 1. Load saved model parameters
     # --------------------------------------------------
 
-    saved = pd.read_csv(model_file)
+    saved = pd.read_csv(calibration_results / model_file)
 
-    parameters = dict(
-        zip(saved["parameter"], saved["value"])
+    sustainable_parameters = dict(
+        zip(
+            saved.loc[
+                saved["model"] == "sustainable_disposal",
+                "parameter"
+            ],
+            saved.loc[
+                saved["model"] == "sustainable_disposal",
+                "value"
+            ]
+        )
     )
 
-    intercepts = np.array(
-        ast.literal_eval(parameters["intercepts"]),
-        dtype=float
-    )
-
-    coefficients = np.array(
-        ast.literal_eval(parameters["coefficients"]),
-        dtype=float
+    pathway_parameters = dict(
+        zip(
+            saved.loc[
+                saved["model"] == "disposal_pathways",
+                "parameter"
+            ],
+            saved.loc[
+                saved["model"] == "disposal_pathways",
+                "value"
+            ]
+        )
     )
 
     # --------------------------------------------------
@@ -2645,32 +2447,36 @@ def draw_disposal_pathway(
     agents = results[0]
     garments = results[1].copy()
 
+    id_suffix = sustainable_parameters["id_suffix"]
+
     # --------------------------------------------------
-    # 3. Identify sustainably disposed garments
+    # 3. Map owner attributes to garments
     # --------------------------------------------------
 
-    mask = (
-        garments["sustainable_disposal"]
-        .eq(1)
-        .fillna(False)
-    )
+    education_mapping = {
+        "Below primary": 0,
+        "Primary": 1,
+        "Secondary": 2,
+        "High school": 3,
+        "Bachelor": 4,
+        "Master": 5
+    }
 
-    if mask.sum() == 0:
-        raise ValueError(
-            "No sustainably disposed garments found."
+    if id_suffix == "-in":
+        agents["education"] = agents["education_level"].map(
+            education_mapping
         )
-
-    # --------------------------------------------------
-    # 4. Map owner attributes to garments
-    # --------------------------------------------------
 
     owner_attributes = [
         "fashion_awareness",
+        "environmental_awareness",
         "charity_concern"
     ]
 
-    for attribute in owner_attributes:
+    if id_suffix == "-in":
+        owner_attributes += ["income", "education"]
 
+    for attribute in owner_attributes:
         owner_values = agents.set_index("id")[attribute]
 
         garments[attribute] = garments["owner_id"].map(
@@ -2678,62 +2484,102 @@ def draw_disposal_pathway(
         )
 
     # --------------------------------------------------
-    # 5. Normalize using saved calibration means and SDs
+    # 4. Calculate garment price
     # --------------------------------------------------
 
-    attributes = [
+    garments["price"] = (
+        garments["within_type_price"]
+        * garments["between_type_price"]
+    )
+
+    # --------------------------------------------------
+    # 5. Normalize sustainable disposal predictors
+    # --------------------------------------------------
+
+    sustainable_attributes = [
         "fashion_awareness",
-        "charity_concern"
+        "environmental_awareness",
+        "quality",
+        "price"
     ]
 
-    for col in attributes:
+    if id_suffix == "-in":
+        sustainable_attributes += ["income", "education"]
 
-        mean = float(parameters[col + "_mean"])
-        std = float(parameters[col + "_std"])
+    for col in sustainable_attributes:
+
+        mean = float(sustainable_parameters[col + "_mean"])
+        std = float(sustainable_parameters[col + "_std"])
 
         if not np.isfinite(std) or std <= 0:
             raise ValueError(
-                f"Invalid saved standard deviation for {col}."
+                f"Invalid standard deviation for {col}."
             )
 
-        garments[col + "_z"] = (
-            garments[col] - mean
-        ) / std
+        garments[col + "_z"] = (garments[col] - mean) / std
 
     # --------------------------------------------------
-    # 6. Calculate pathway probabilities
+    # 6. Calculate annual convenience adjustment
     # --------------------------------------------------
 
+    reference_recovery_rate = float(
+        sustainable_parameters["reference_recovery_rate"]
+    )
+
+    current_recovery_rate = float(
+        convenience_data.loc[year, "recovery rate"]
+    )
+
+    convenience_change = (
+        current_recovery_rate - reference_recovery_rate
+    ) / reference_recovery_rate
+
+    # --------------------------------------------------
+    # 7. Draw sustainable disposal outcome
+    # --------------------------------------------------
+
+    discard_probabilities = predict_discard_probabilities(
+        alpha=float(sustainable_parameters["intercept"]),
+        beta=np.array(
+            ast.literal_eval(
+                sustainable_parameters["coefficients"]
+            )
+        ),
+        garments=garments,
+        id_suffix=id_suffix,
+        price_q25=float(sustainable_parameters["price_q25"]),
+        price_q75=float(sustainable_parameters["price_q75"]),
+        convenience_change=convenience_change
+    )
+
+    garments["discard_probability"] = discard_probabilities
+
+    garments["discard"] = rng.binomial(
+        1,
+        discard_probabilities
+    )
+
+    garments["sustainable_disposal_probability"] = (
+        1 - garments["discard_probability"]
+    )
+
+    garments["sustainable_disposal"] = (
+        1 - garments["discard"]
+    )
+
+    # --------------------------------------------------
+    # 8. Identify sustainably disposed garments
+    # --------------------------------------------------
+
+    mask = garments["sustainable_disposal"].eq(1)
+
+    # Initialise pathway columns
     pathway_names = [
         "recycling",
         "donation_to_charity",
         "donation_to_friends_or_family",
         "selling"
     ]
-
-    probabilities = predict_disposal_pathway_probabilities(
-        coefficients=coefficients,
-        intercepts=intercepts,
-        garments=garments.loc[mask]
-    )
-
-    if not np.isfinite(probabilities).all():
-        raise ValueError(
-            "Pathway probabilities contain missing "
-            "or non-finite values."
-        )
-
-    if not np.allclose(
-        probabilities.sum(axis=1),
-        1.0
-    ):
-        raise ValueError(
-            "Pathway probabilities do not sum to 1."
-        )
-
-    # --------------------------------------------------
-    # 7. Initialize pathway probability and outcome columns
-    # --------------------------------------------------
 
     for pathway in pathway_names:
 
@@ -2745,28 +2591,75 @@ def draw_disposal_pathway(
             dtype="Int64"
         )
 
-    # Assign probabilities only to sustainably disposed garments.
-    for i, pathway in enumerate(pathway_names):
-
-        garments.loc[
-            mask,
-            pathway + "_probability"
-        ] = probabilities[:, i]
-
     # --------------------------------------------------
-    # 8. Randomly draw disposal pathways
+    # 9. Calculate pathway probabilities and draw pathways
     # --------------------------------------------------
 
-    sampled_pathways = np.array([
-        rng.choice(len(pathway_names), p=row)
-        for row in probabilities
-    ])
+    if mask.any():
 
-    for i, pathway in enumerate(pathway_names):
+        pathway_attributes = [
+            "fashion_awareness",
+            "charity_concern"
+        ]
 
-        garments.loc[mask, pathway] = (
-            sampled_pathways == i
-        ).astype(int)
+        for col in pathway_attributes:
+
+            mean = float(pathway_parameters[col + "_mean"])
+            std = float(pathway_parameters[col + "_std"])
+
+            if not np.isfinite(std) or std <= 0:
+                raise ValueError(
+                    f"Invalid standard deviation for {col}."
+                )
+
+            garments[col + "_z"] = (
+                garments[col] - mean
+            ) / std
+
+        coefficients = np.array(
+            ast.literal_eval(pathway_parameters["coefficients"]),
+            dtype=float
+        )
+
+        intercepts = np.array(
+            ast.literal_eval(pathway_parameters["intercepts"]),
+            dtype=float
+        )
+
+        probabilities = predict_disposal_pathway_probabilities(
+            coefficients=coefficients,
+            intercepts=intercepts,
+            garments=garments.loc[mask]
+        )
+
+        if not np.isfinite(probabilities).all():
+            raise ValueError(
+                "Pathway probabilities contain missing "
+                "or non-finite values."
+            )
+
+        if not np.allclose(probabilities.sum(axis=1), 1.0):
+            raise ValueError(
+                "Pathway probabilities do not sum to 1."
+            )
+
+        # Save pathway probabilities
+        for i, pathway in enumerate(pathway_names):
+            garments.loc[
+                mask,
+                pathway + "_probability"
+            ] = probabilities[:, i]
+
+        # Draw one pathway for each sustainably disposed garment
+        sampled_pathways = np.array([
+            rng.choice(len(pathway_names), p=row)
+            for row in probabilities
+        ])
+
+        for i, pathway in enumerate(pathway_names):
+            garments.loc[mask, pathway] = (
+                sampled_pathways == i
+            ).astype(int)
 
     return agents, garments
 
@@ -2775,7 +2668,8 @@ def create_country_agents_and_garments(
     year,
     shared_parameters,
     country_parameters,
-    creation_function
+    creation_function,
+    random_number=39
 ):
     """
     Create agents and garments using shared and country-specific
@@ -2789,6 +2683,7 @@ def create_country_agents_and_garments(
 
     return creation_function(
         year=year,
+        random_number=random_number,
         **parameters
     )
 
@@ -3032,14 +2927,14 @@ def construct_lifespan_effects(
     reference_parameters = pd.DataFrame(reference_parameters)
 
     reference_parameters.to_csv(
-        output_file,
+        calibration_results / output_file,
         index=False
     )
 
 def calculate_expected_lifespan(
     garments,
     agents,
-    reference_file="lifespan_reference_parameters_2018.csv"
+    reference_file=calibration_results / "lifespan_reference_parameters_2018.csv"
 ):
     """
     Calculates the expected lifespan of each garment based on its characteristics
@@ -3272,3 +3167,531 @@ def calculate_expected_lifespan(
     ).clip(lower=0.5)
 
     return garments
+
+def calculate_country_disposal_rates(
+    country,
+    years,
+    shared_parameters,
+    country_parameters,
+    creation_function,
+    repair_model_file,
+    disposal_reason_model_file,
+    disposal_pathway_model_file,
+    convenience_data,
+    random_number=39
+):
+    """
+    Calculate annual garment disposal rates for a specific country.
+
+    For each year:
+    1. Create agents and garments.
+    2. Draw disposal reasons.
+    3. Draw repair outcomes.
+    4. Draw disposal outcomes and specific sustainable disposal pathways.
+    5. Calculate the share of garments assigned to each outcome.
+
+    Returns
+    -------
+    pd.DataFrame
+        Annual disposal rates, with years as the index and
+        disposal outcomes as columns.
+    """
+
+    disposal_columns = [
+        "repair",
+        "discard",
+        "sustainable_disposal",
+        "recycling",
+        "donation_to_charity",
+        "donation_to_friends_or_family",
+        "selling"
+    ]
+
+    annual_rates = []
+
+    for i, year in enumerate(years):
+
+        # Use different random seeds for each year and model
+        seed = random_number + i * 10
+
+        # 1. Create agents and garments
+        results = create_country_agents_and_garments(
+            country=country,
+            year=year,
+            shared_parameters=shared_parameters,
+            country_parameters=country_parameters,
+            creation_function=creation_function,
+            random_number=seed
+        )
+
+        # 2. Draw disposal reasons
+        results = draw_disposal_reasons(
+            results=results,
+            model_file=disposal_reason_model_file,
+            random_number=seed + 1
+        )
+
+        # 3. Draw repair outcomes
+        results = draw_repair(
+            results=results,
+            model_file=repair_model_file,
+            random_number=seed + 2
+        )
+
+        # 4. Draw disposal outcomes and pathways
+        results = draw_disposal_pathway(
+            results=results,
+            model_file=disposal_pathway_model_file,
+            convenience_data=convenience_data,
+            year=year,
+            random_number=seed + 3
+        )
+
+        # 5. Calculate disposal rates
+        garments = results[1]
+
+        rates = (
+            garments[disposal_columns]
+            .fillna(0)
+            .mean()
+        )
+
+        annual_rates.append(rates)
+
+    # 6. Create annual DataFrame
+    disposal_rates = pd.DataFrame(
+        annual_rates,
+        index=years
+    )
+
+    disposal_rates.index.name = "year"
+
+    # Convert rates to percentages
+    disposal_rates = disposal_rates * 100
+
+    return disposal_rates
+
+def plot_disposal_rates(disposal_rates, country):
+
+    years = disposal_rates.index
+
+    # --------------------------------------------------
+    # 1. Repair rate over time
+    # --------------------------------------------------
+
+    plt.figure(figsize=(9, 5))
+
+    plt.plot(
+        years,
+        disposal_rates["repair"],
+        marker="o",
+        linewidth=2,
+        label="Repair"
+    )
+
+    plt.title(f"Repair rate over time - {country}")
+    plt.xlabel("Year")
+    plt.ylabel("Rate (%)")
+    plt.xticks(years)
+    plt.grid(alpha=0.3)
+    plt.legend()
+    plt.tight_layout()
+    plt.show()
+
+
+    # --------------------------------------------------
+    # 2. Sustainable disposal vs discard
+    # --------------------------------------------------
+
+    plt.figure(figsize=(9, 5))
+
+    plt.stackplot(
+        years,
+        disposal_rates["discard"],
+        disposal_rates["sustainable_disposal"],
+        labels=["Discard", "Sustainable disposal"],
+        alpha=0.8
+    )
+
+    plt.title(f"Disposal outcomes over time - {country}")
+    plt.xlabel("Year")
+    plt.ylabel("Rate (%)")
+    plt.xticks(years)
+    plt.ylim(0, 100)
+    plt.grid(axis="y", alpha=0.3)
+    plt.legend(loc="upper left")
+    plt.tight_layout()
+    plt.show()
+
+    # --------------------------------------------------
+    # 3. Specific disposal pathways over time
+    # --------------------------------------------------
+
+    pathways = [
+        "discard",
+        "recycling",
+        "donation_to_friends_or_family",
+        "donation_to_charity",
+        "selling"
+    ]
+
+    pathway_labels = [
+        "Discard",
+        "Recycling",
+        "Donation to friends and family",
+        "Donation to charity",
+        "Selling"
+    ]
+
+    plt.figure(figsize=(11, 6))
+
+    plt.stackplot(
+        years,
+        *[disposal_rates[pathway] for pathway in pathways],
+        labels=pathway_labels,
+        alpha=0.8
+    )
+
+    plt.title(f"Disposal pathways over time - {country}")
+    plt.xlabel("Year")
+    plt.ylabel("Rate (%)")
+    plt.xticks(years)
+    plt.ylim(0, 100)
+    plt.grid(axis="y", alpha=0.3)
+    plt.legend(loc="upper left")
+    plt.tight_layout()
+    plt.show()
+
+def calculate_country_lifespan_distribution(
+    country,
+    years,
+    shared_parameters,
+    country_parameters,
+    creation_function,
+    repair_model_file,
+    disposal_reason_model_file,
+    random_number=39,
+    percentile_step=1
+):
+    """
+    Calculate the annual distribution of expected garment lifespans
+    for a specific country.
+
+    For each year:
+    1. Create agents and garments.
+    2. Draw disposal reasons.
+    3. Draw repair outcomes.
+    4. Calculate the expected lifespan of each garment.
+    5. Calculate the lifespan distribution using percentiles.
+
+    Returns
+    -------
+    pd.DataFrame
+        Annual lifespan distributions, with years as the index
+        and percentiles as columns.
+    """
+
+    percentiles = np.arange(
+        0,
+        100 + percentile_step,
+        percentile_step
+    )
+
+    annual_distributions = []
+
+    for i, year in enumerate(years):
+
+        seed = random_number + i * 10
+
+        # 1. Create agents and garments
+        results = create_country_agents_and_garments(
+            country=country,
+            year=year,
+            shared_parameters=shared_parameters,
+            country_parameters=country_parameters,
+            creation_function=creation_function,
+            random_number=seed
+        )
+
+        # 2. Draw disposal reasons
+        results = draw_disposal_reasons(
+            results=results,
+            model_file=disposal_reason_model_file,
+            random_number=seed + 1
+        )
+
+        # 3. Draw repair outcomes
+        results = draw_repair(
+            results=results,
+            model_file=repair_model_file,
+            random_number=seed + 2
+        )
+
+        # 4. Calculate expected lifespan
+        garments = calculate_expected_lifespan(
+            garments=results[1],
+            agents=results[0]
+        )
+
+        # 5. Calculate lifespan percentiles
+        lifespan_percentiles = np.nanpercentile(
+            garments["expected_lifespan"],
+            percentiles
+        )
+
+        annual_distributions.append(lifespan_percentiles)
+
+    # 6. Create DataFrame
+    lifespan_distribution = pd.DataFrame(
+        annual_distributions,
+        index=years,
+        columns=percentiles
+    )
+
+    lifespan_distribution.index.name = "year"
+
+    return lifespan_distribution
+
+def plot_lifespan_results(lifespan_distribution, country):
+
+    years = lifespan_distribution.index
+    percentiles = lifespan_distribution.columns.astype(float)
+
+    # --------------------------------------------------
+    # 1. Cumulative distribution curves
+    # --------------------------------------------------
+
+    plt.figure(figsize=(10, 6))
+
+    colors = plt.cm.Blues(
+        np.linspace(0.3, 0.9, len(years))
+    )
+
+    for year, color in zip(years, colors):
+
+        plt.plot(
+            lifespan_distribution.loc[year].values,
+            percentiles,
+            color=color,
+            label=str(year),
+            linewidth=2.5
+        )
+
+    plt.title(f"Expected garment lifespan distribution - {country}")
+    plt.xlabel("Expected lifespan (years)")
+    plt.ylabel("Cumulative percentage (%)")
+    plt.xlim(left=0)
+    plt.ylim(0, 100)
+    plt.grid(alpha=0.3)
+    plt.legend(title="Year")
+    plt.tight_layout()
+    plt.show()
+
+    # --------------------------------------------------
+    # 2. Average and median lifespan over time
+    # --------------------------------------------------
+
+    average_lifespan = lifespan_distribution.apply(
+        lambda row: np.trapezoid(
+            row.values,
+            percentiles / 100
+        ),
+        axis=1
+    )
+
+    median_lifespan = lifespan_distribution[50.0]
+
+    plt.figure(figsize=(10, 6))
+
+    plt.plot(
+        years,
+        average_lifespan,
+        marker="o",
+        linewidth=2,
+        label="Average lifespan"
+    )
+
+    plt.plot(
+        years,
+        median_lifespan,
+        marker="o",
+        linewidth=2,
+        label="Median lifespan"
+    )
+
+    plt.title(f"Average and median garment lifespan - {country}")
+    plt.xlabel("Year")
+    plt.ylabel("Expected lifespan (years)")
+    plt.xticks(years)
+    plt.grid(alpha=0.3)
+    plt.legend()
+    plt.tight_layout()
+    plt.show()
+
+def compare_lifespan_results(
+    netherlands_distribution,
+    india_distribution
+):
+
+    # --------------------------------------------------
+    # 1. Cumulative distribution curves (every 5 years)
+    # --------------------------------------------------
+
+    plt.figure(figsize=(11, 6))
+
+    nl_years = netherlands_distribution.index
+    india_years = india_distribution.index
+
+    percentiles = netherlands_distribution.columns.astype(float)
+
+    # Select every fifth year
+    nl_selected_years = nl_years[::5]
+    india_selected_years = india_years[::5]
+
+    # Blue shades for the Netherlands
+    blues = plt.cm.Blues(
+        np.linspace(0.3, 0.9, len(nl_selected_years))
+    )
+
+    # Red shades for India
+    reds = plt.cm.Reds(
+        np.linspace(0.3, 0.9, len(india_selected_years))
+    )
+
+    # Netherlands
+    for year, color in zip(nl_selected_years, blues):
+
+        plt.plot(
+            netherlands_distribution.loc[year].values,
+            percentiles,
+            color=color,
+            linewidth=2.5,
+            label=f"Netherlands {year}"
+        )
+
+    # India
+    for year, color in zip(india_selected_years, reds):
+
+        plt.plot(
+            india_distribution.loc[year].values,
+            percentiles,
+            color=color,
+            linewidth=2.5,
+            label=f"India {year}"
+        )
+
+    plt.title("Expected garment lifespan distribution")
+    plt.xlabel("Expected lifespan (years)")
+    plt.ylabel("Cumulative percentage (%)")
+    plt.xlim(left=0)
+    plt.ylim(0, 100)
+    plt.grid(alpha=0.3)
+    plt.legend(title="Country and year")
+    plt.tight_layout()
+    plt.show()
+
+    # --------------------------------------------------
+    # 2. Average and median lifespan over time
+    # --------------------------------------------------
+
+    percentiles_nl = netherlands_distribution.columns.astype(float)
+    percentiles_india = india_distribution.columns.astype(float)
+
+    # Calculate average lifespan
+    nl_average = netherlands_distribution.apply(
+        lambda row: np.trapezoid(
+            row.values,
+            percentiles_nl / 100
+        ),
+        axis=1
+    )
+
+    india_average = india_distribution.apply(
+        lambda row: np.trapezoid(
+            row.values,
+            percentiles_india / 100
+        ),
+        axis=1
+    )
+
+    # Calculate median lifespan
+    nl_median = netherlands_distribution[50.0]
+    india_median = india_distribution[50.0]
+
+    # Calculate linear trends for average lifespan
+    nl_trend = np.poly1d(
+        np.polyfit(nl_years.astype(float), nl_average, 1)
+    )
+
+    india_trend = np.poly1d(
+        np.polyfit(india_years.astype(float), india_average, 1)
+    )
+
+    plt.figure(figsize=(10, 6))
+
+    # Netherlands
+    plt.plot(
+        nl_years,
+        nl_average,
+        color="blue",
+        marker="o",
+        linewidth=2.5,
+        label="Netherlands - Average"
+    )
+
+    plt.plot(
+        nl_years,
+        nl_median,
+        color="blue",
+        marker="o",
+        linewidth=2.5,
+        linestyle="--",
+        label="Netherlands - Median"
+    )
+
+    # India
+    plt.plot(
+        india_years,
+        india_average,
+        color="red",
+        marker="o",
+        linewidth=2.5,
+        label="India - Average"
+    )
+
+    plt.plot(
+        india_years,
+        india_median,
+        color="red",
+        marker="o",
+        linewidth=2.5,
+        linestyle="--",
+        label="India - Median"
+    )
+
+    # Plot trend lines for average lifespan
+    plt.plot(
+        nl_years,
+        nl_trend(nl_years.astype(float)),
+        color="blue",
+        linestyle=":",
+        linewidth=2.5,
+        label="Netherlands average trend"
+    )
+
+    plt.plot(
+        india_years,
+        india_trend(india_years.astype(float)),
+        color="red",
+        linestyle=":",
+        linewidth=2.5,
+        label="India average trend"
+    )
+
+    plt.title("Average and median garment lifespan by country")
+    plt.xlabel("Year")
+    plt.ylabel("Expected lifespan (years)")
+    plt.grid(alpha=0.3)
+    plt.legend()
+    plt.tight_layout()
+    plt.show()

@@ -1,0 +1,20 @@
+parameter,value
+year,2025
+target_repair_rate,0.25
+intercept,-2.036171921677787
+coefficients,"[2.041244740819467, 3.8851382218296884, 0.0]"
+expected_repair_rate,0.24999999999999484
+optimization_loss,0.04719463221231312
+population_size,16347
+repair_skills_mean,0.7366461072966368
+repair_skills_std,0.4404612873397641
+quality_mean,0.9999090925095995
+quality_std,0.4102972392967949
+fit_mean,0.22836653639062965
+fit_std,0.557878073954511
+repair_skills_z_target_correlation,0.27
+repair_skills_z_achieved_correlation,0.23333379131923696
+quality_z_target_correlation,0.51
+quality_z_achieved_correlation,0.5092251533346854
+fit_z_target_correlation,-0.03
+fit_z_achieved_correlation,0.18412524597986363
