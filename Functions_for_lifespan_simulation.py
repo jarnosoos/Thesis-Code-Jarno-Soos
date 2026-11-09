@@ -1,14 +1,15 @@
 import numpy as np
 import pandas as pd
 import re
-from scipy.optimize import minimize
+from scipy.optimize import minimize, brentq
+from scipy.special import expit, softmax, logsumexp
 import ast
 
 def draw_age_and_gender(
-    rng,
     n_agents,
     year,
-    age_gender_distribution
+    age_gender_distribution,
+    rng
 ):
     """
     Randomly draw an age and gender combination for each agent
@@ -53,11 +54,11 @@ def draw_age_and_gender(
 
 
 def draw_education(
-    rng,
     year,
     age,
     gender,
-    education_distributions
+    education_distributions,
+    rng
 ):
     """
     Randomly assign an education level based on year, age group,
@@ -119,11 +120,12 @@ def get_education_age_group(age):
     else:
         return "65-75"
 
-def draw_income(rng, year, age, gender, income_distributions):
+def draw_income(year, age, gender, income_distributions, rng):
     """
     Draw an income using percentile and age-group categories
     inferred from the selected year's income distribution.
     """
+
     distribution = income_distributions[year]
 
     # Infer available age groups and genders from column levels
@@ -225,10 +227,10 @@ def get_income_age_group(age, available_age_groups):
     )
 
 def draw_environmental_awareness(
-    rng,
     year,
     gender,
-    environmental_awareness
+    environmental_awareness,
+    rng
 ):
     """
     Randomly assign an individual's environmental awareness score
@@ -253,9 +255,9 @@ def draw_environmental_awareness(
     return round(awareness, 1)
 
 def draw_charity_concern(
-    rng,
     year,
-    charity_concern
+    charity_concern,
+    rng
 ):
     """
     Randomly assign an individual's charity concern score
@@ -282,11 +284,11 @@ def draw_charity_concern(
     return round(concern, 2)
 
 def draw_fashion_awareness(
-    rng,
     year,
     age,
     gender,
     fashion_awareness,
+    rng
 ):
     """
     Randomly assign an individual's fashion awareness value.
@@ -357,12 +359,12 @@ def get_fashion_age_group(age):
         return "75+"
 
 def draw_repair_skill(
-        rng,
-        year,
-        age,
-        gender,
-        repair_skill_fractions
-        ):
+    year,
+    age,
+    gender,
+    repair_skill_fractions,
+    rng
+):
 
     """
     Randomly assign whether an individual has hand-sewing repair skills.
@@ -397,13 +399,14 @@ def get_repair_age_group(age):
 
 
 def draw_garment_purchases(
-    rng,
     age,
     gender,
     year,
     purchase_percentiles,
-    relative_garment_purchases
+    relative_garment_purchases,
+    rng
 ):
+    
     # Use age- and gender-specific distribution if available;
     # otherwise, use the pooled purchase distribution.
     if isinstance(purchase_percentiles.index, pd.MultiIndex):
@@ -448,9 +451,9 @@ def draw_garment_purchases(
     return round(adjusted_pieces)
 
 def draw_garment_type(
-    rng,
     gender,
-    wardrobe_distribution
+    wardrobe_distribution,
+    rng
 ):
     """
     Draw one garment type based on the agent's gender
@@ -471,7 +474,7 @@ def draw_garment_type(
     return garment_type
 
 
-def draw_occasionality(rng, garment_type, occasionality_by_garment_type):
+def draw_occasionality(garment_type, occasionality_by_garment_type, rng):
     """
     Randomly determine whether a garment is for casual (0) or occasional (1) wear.
 
@@ -505,17 +508,18 @@ def draw_brand(rng):
     return brand
 
 def draw_within_price(
-    rng,
     year,
     garment_type,
     brand,
     garment_price_distribution,
-    garment_price_per_year
+    garment_price_per_year,
+    rng
 ):
     """
     Draw a relative within-garment price factor.
     Brand multipliers are normalized to a weighted average of 1.
     """
+
     row = garment_price_distribution.loc[garment_type]
 
     cv = row["price_cv"]
@@ -542,12 +546,12 @@ def draw_within_price(
 
 
 def draw_garment_quality(
-    rng,
     year,
     garment_type,
     gender,
     garment_quality_per_year,
-    garment_quality_distribution
+    garment_quality_distribution,
+    rng
 ):
     """
     Draw an individual garment quality value.
@@ -607,12 +611,13 @@ def draw_garment_quality(
     return garment_quality
 
 def draw_garment_fit(
-    rng,
     garment_type,
     gender,
     base_garment_fit_distribution,
-    garment_fit_percentiles
+    garment_fit_percentiles,
+    rng
 ):
+    
     # 1. Get baseline risk for garment type and gender
     gender_col = f"{gender}_base_risk"
     base_risk = base_garment_fit_distribution.loc[garment_type, gender_col]
@@ -705,12 +710,19 @@ def create_agents_and_garments_for_both(
 
     return agents, garments
 
-def build_disposal_model(creation_function, year, shared_parameters, country_parameters, targets, effects):
+def build_disposal_reason_model(
+    creation_function,
+    year,
+    shared_parameters,
+    country_parameters,
+    targets,
+    effects
+):
     """
     Build and calibrate a disposal model combining garment data from the
-    Netherlands and India. The model estimates disposal probabilities for
-    quality, fit, and fashion based on garment characteristics and specified
-    target shares.
+    Netherlands and India. The model estimates disposal probabilities
+    for quality, fit, and fashion based on garment characteristics
+    and specified target shares.
     """
 
     # --------------------------------------------------
@@ -735,25 +747,19 @@ def build_disposal_model(creation_function, year, shared_parameters, country_par
     )
 
     # --------------------------------------------------
-    # 3. Normalize the variables
+    # 3. Normalize disposal attributes
     # --------------------------------------------------
 
-    columns = ["fashion_awareness", "fit", "quality"]
-    scaling_parameters = {}
+    attributes = [
+        "fashion_awareness",
+        "fit",
+        "quality"
+    ]
 
-    for col in columns:
-        mean = garments[col].mean()
-        std = garments[col].std()
-
-        if std == 0 or pd.isna(std):
-            raise ValueError(f"Cannot normalize {col}: standard deviation is zero or missing.")
-
-        scaling_parameters[col] = {
-            "mean": mean,
-            "std": std
-        }
-
-        garments[col + "_z"] = (garments[col] - mean) / std
+    garments, scaling_parameters = normalize_attributes(
+        garments,
+        attributes
+    )
 
     # --------------------------------------------------
     # 4. Prepare calibration data
@@ -783,7 +789,7 @@ def build_disposal_model(creation_function, year, shared_parameters, country_par
     # 6. Calculate final probabilities
     # --------------------------------------------------
 
-    probabilities = predict_disposal_probabilities(
+    probabilities = predict_disposal_reason_probabilities(
         intercepts, effects, F, P, Q
     )
 
@@ -795,12 +801,54 @@ def build_disposal_model(creation_function, year, shared_parameters, country_par
     # 7. Save model parameters
     # --------------------------------------------------
 
-    save_model_parameters(
-        year, targets, effects, intercepts,
-        optimization_loss, scaling_parameters
+    save_disposal_reason_model_parameters(
+        year,
+        targets,
+        effects,
+        intercepts,
+        optimization_loss,
+        scaling_parameters
     )
 
-def predict_disposal_probabilities(intercepts, effects, F, P, Q):
+def normalize_attributes(garments, attributes, mask=None):
+    """
+    Normalize attributes using z-scores.
+
+    Returns
+    -------
+    garments : pd.DataFrame
+    scaling_parameters : dict
+    """
+
+    garments = garments.copy()
+
+    if mask is None:
+        mask = pd.Series(True, index=garments.index)
+
+    scaling_parameters = {}
+
+    for col in attributes:
+
+        mean = garments.loc[mask, col].mean()
+        std = garments.loc[mask, col].std()
+
+        if std == 0 or pd.isna(std):
+            raise ValueError(
+                f"Cannot normalize {col}: standard deviation is zero or missing."
+            )
+
+        scaling_parameters[col] = {
+            "mean": mean,
+            "std": std
+        }
+
+        garments[col + "_z"] = (
+            garments[col] - mean
+        ) / std
+
+    return garments, scaling_parameters
+
+def predict_disposal_reason_probabilities(intercepts, effects, F, P, Q):
     """
     Calculate disposal probabilities for quality, fit, and fashion
     using a softmax function.
@@ -835,7 +883,7 @@ def calibrate_intercepts(targets, effects, F, P, Q):
     def objective(x):
         intercepts = np.array([0.0, x[0], x[1]])
 
-        predicted = predict_disposal_probabilities(
+        predicted = predict_disposal_reason_probabilities(
             intercepts, effects, F, P, Q
         )
 
@@ -862,7 +910,7 @@ def calibrate_intercepts(targets, effects, F, P, Q):
 
     return intercepts, objective(result.x)
 
-def save_model_parameters(
+def save_disposal_reason_model_parameters(
     year,
     targets,
     effects,
@@ -871,9 +919,10 @@ def save_model_parameters(
     scaling_parameters
 ):
     """
-    Save model parameters and normalization values to a CSV file.
+    Save disposal reason model parameters and normalization values
+    to a CSV file.
     """
-
+    
     model_parameters = {
         "year": year,
         "targets": targets.tolist(),
@@ -899,16 +948,18 @@ def save_model_parameters(
         })
 
     pd.DataFrame(rows).to_csv(
-        f"disposal_model_{year}.csv",
+        f"disposal_reason_model_{year}.csv",
         index=False
     )
 
-def draw_disposal_reasons(rng, results, model_file="disposal_model_2022.csv"):
+def draw_disposal_reasons(results, model_file="disposal_reason_model_2022.csv", random_number=39):
     """
     Assign a disposal reason to each garment by sampling from probabilities
     calculated using the calibrated disposal model. The saved model parameters
     and 2022 normalization values are used to ensure consistency across years.
     """
+
+    rng=np.random.default_rng(random_number)
 
     # 1. Load saved model parameters
     saved = pd.read_csv(model_file)
@@ -961,6 +1012,1785 @@ def draw_disposal_reasons(rng, results, model_file="disposal_model_2022.csv"):
     ]
 
     return agents, garments
+
+def build_repair_model(
+    creation_function,
+    year,
+    shared_parameters,
+    country_parameters,
+    id_suffix,
+    target_repair_rate
+):
+    """
+    Build and calibrate a repair model.
+
+    Creates agents and garments, normalizes repair-related
+    attributes, calibrates repair probabilities, and samples
+    repair outcomes.
+    """
+
+    # --------------------------------------------------
+    # 1. Create agents and garments
+    # --------------------------------------------------
+
+    agents, garments = create_agents_and_garments_for_both(
+        creation_function=creation_function,
+        year=year,
+        shared_parameters=shared_parameters,
+        country_parameters=country_parameters
+    )
+
+    # --------------------------------------------------
+    # 2. Add owner repair skills to garments
+    # --------------------------------------------------
+
+    repair_skills = agents.set_index("id")["repair_skills"]
+
+    garments["repair_skills"] = garments["owner_id"].map(
+        repair_skills
+    )
+
+    # --------------------------------------------------
+    # 3. Normalize repair attributes
+    # --------------------------------------------------
+
+    attributes = ["repair_skills", "quality", "fit"]
+
+    garments, scaling_parameters = normalize_attributes(
+        garments,
+        attributes
+    )
+
+    # --------------------------------------------------
+    # 4. Identify calibration population
+    # --------------------------------------------------
+
+    mask = garments["id"].astype(str).str.endswith(id_suffix)
+
+    if mask.sum() < 2:
+        raise ValueError(
+            "Insufficient observations in calibration population."
+        )
+
+    # --------------------------------------------------
+    # 5. Calibrate repair model
+    # --------------------------------------------------
+
+    calibrated_beta, alpha, calibration = calibrate_repair_model(
+        garments.loc[mask],
+        target_repair_rate
+    )
+
+    # --------------------------------------------------
+    # 6. Save model parameters
+    # --------------------------------------------------
+
+    save_repair_model_parameters(
+        year=year,
+        id_suffix=id_suffix,
+        target_repair_rate=target_repair_rate,
+        calibrated_beta=calibrated_beta,
+        alpha=alpha,
+        calibration=calibration,
+        scaling_parameters=scaling_parameters
+    )
+
+def predict_repair_probabilities(
+    alpha,
+    beta,
+    repair_skills,
+    quality,
+    fit,
+    garment_types
+):
+    """
+    Calculate repair probabilities using a logistic function.
+
+    Underwear briefs/boxers and socks cannot be repaired.
+    Their repair probabilities are therefore set to zero.
+    """
+
+    X = np.column_stack([
+        repair_skills,
+        quality,
+        fit
+    ])
+
+    probabilities = expit(alpha + X @ beta)
+
+    # Exclude underwear briefs/boxers and socks
+    ineligible = (
+        garment_types == "Underwear briefs/boxers and socks"
+    )
+
+    probabilities[ineligible] = 0.0
+
+    return probabilities
+
+def calculate_repair_correlations(X, probabilities):
+    """
+    Calculate expected Pearson correlations between
+    attributes and the binary repair outcome.
+
+    Uses the expected variance of a Bernoulli variable.
+    """
+
+    mean_y = probabilities.mean()
+
+    std_y = np.sqrt(
+        mean_y * (1 - mean_y)
+    )
+
+    correlations = []
+
+    for j in range(X.shape[1]):
+
+        x = X[:, j]
+
+        covariance = np.mean(
+            (x - x.mean()) * (probabilities - mean_y)
+        )
+
+        correlation = covariance / (
+            x.std(ddof=0) * std_y
+        )
+
+        correlations.append(correlation)
+
+    return np.array(correlations)
+
+def calibrate_repair_model(garments, target_repair_rate):
+    """
+    Calibrate repair model coefficients and intercept.
+
+    The target repair rate applies to the entire population.
+    Underwear briefs/boxers and socks are included in the
+    population but have a repair probability of zero.
+    """
+
+    attributes = [
+        "repair_skills_z",
+        "quality_z",
+        "fit_z"
+    ]
+
+    target_correlations = {
+        "repair_skills_z": 0.27,
+        "quality_z": 0.51,
+        "fit_z": -0.03
+    }
+
+    targets = np.array([
+        target_correlations[col]
+        for col in attributes
+    ])
+
+    X = garments[attributes].to_numpy(dtype=float)
+
+    garment_types = garments["garment_type"].to_numpy()
+
+    if not 0 < target_repair_rate < 1:
+        raise ValueError(
+            "Target repair rate must be between 0 and 1."
+        )
+
+    if not np.isfinite(X).all():
+        raise ValueError(
+            "Missing or non-finite attribute values."
+        )
+
+    if np.any(X.std(axis=0) == 0):
+        raise ValueError(
+            "At least one attribute has zero variance."
+        )
+
+    # --------------------------------------------------
+    # 1. Calculate probabilities and calibrate intercept
+    # --------------------------------------------------
+
+    def calculate_probabilities(beta):
+
+        linear_effect = X @ beta
+
+        ineligible = (
+            garment_types == "Underwear briefs/boxers and socks"
+        )
+
+        # Calculate intercept using the entire population.
+        # Ineligible garments always contribute zero.
+        def intercept_objective(alpha):
+
+            probabilities = expit(alpha + linear_effect)
+
+            probabilities[ineligible] = 0.0
+
+            return probabilities.mean() - target_repair_rate
+
+        alpha = brentq(intercept_objective, -30, 30)
+
+        probabilities = expit(alpha + linear_effect)
+
+        probabilities[ineligible] = 0.0
+
+        return alpha, probabilities
+
+    # --------------------------------------------------
+    # 2. Optimize coefficients
+    # --------------------------------------------------
+
+    def objective_function(beta):
+
+        _, probabilities = calculate_probabilities(beta)
+
+        achieved = calculate_repair_correlations(
+            X,
+            probabilities
+        )
+
+        return np.sum((achieved - targets) ** 2)
+
+    result = minimize(
+        objective_function,
+        x0=np.full(len(attributes), 0.1),
+        method="L-BFGS-B",
+        bounds=[(0, 20)] * len(attributes)
+    )
+
+    if not result.success:
+        raise RuntimeError(
+            f"Repair model optimization failed: {result.message}"
+        )
+
+    # --------------------------------------------------
+    # 3. Calculate final calibrated parameters
+    # --------------------------------------------------
+
+    beta = result.x
+
+    alpha, probabilities = calculate_probabilities(beta)
+
+    achieved = calculate_repair_correlations(
+        X,
+        probabilities
+    )
+
+    diagnostics = pd.DataFrame({
+        "target_correlation": targets,
+        "achieved_correlation": achieved,
+        "difference": achieved - targets
+    }, index=attributes)
+
+    calibration = {
+        "target_repair_rate": target_repair_rate,
+        "expected_repair_rate": probabilities.mean(),
+        "diagnostics": diagnostics,
+        "optimizer_success": result.success,
+        "objective_value": result.fun,
+        "population_size": len(garments),
+        "ineligible_garments": int(
+            (garment_types == "Underwear briefs/boxers and socks").sum()
+        )
+    }
+
+    return beta, alpha, calibration
+
+def save_repair_model_parameters(
+    year,
+    id_suffix,
+    target_repair_rate,
+    calibrated_beta,
+    alpha,
+    calibration,
+    scaling_parameters
+):
+    """
+    Save repair model parameters and normalization values
+    to a CSV file.
+    """
+
+    model_parameters = {
+        "year": year,
+        "target_repair_rate": target_repair_rate,
+        "intercept": alpha,
+        "coefficients": calibrated_beta.tolist(),
+        "expected_repair_rate": calibration["expected_repair_rate"],
+        "optimization_loss": calibration["objective_value"],
+        "population_size": calibration["population_size"]
+    }
+
+    rows = [
+        {"parameter": key, "value": str(value)}
+        for key, value in model_parameters.items()
+    ]
+
+    # Add normalization parameters.
+    for col, values in scaling_parameters.items():
+
+        rows.append({
+            "parameter": col + "_mean",
+            "value": values["mean"]
+        })
+
+        rows.append({
+            "parameter": col + "_std",
+            "value": values["std"]
+        })
+
+    # Add correlation diagnostics.
+    for attribute, row in calibration["diagnostics"].iterrows():
+
+        rows.append({
+            "parameter": attribute + "_target_correlation",
+            "value": row["target_correlation"]
+        })
+
+        rows.append({
+            "parameter": attribute + "_achieved_correlation",
+            "value": row["achieved_correlation"]
+        })
+
+    pd.DataFrame(rows).to_csv(
+        f"repair_model_{year}{id_suffix}.csv",
+        index=False
+    )
+
+def draw_repair(
+    results,
+    model_file,
+    random_number=39
+):
+    """
+    Assign a repair outcome to each garment by sampling from probabilities
+    calculated using the calibrated repair model.
+
+    The saved model parameters and normalization values are used to ensure
+    consistency across years.
+    """
+
+    rng=np.random.default_rng(random_number)
+
+    # --------------------------------------------------
+    # 1. Load saved model parameters
+    # --------------------------------------------------
+
+    saved = pd.read_csv(model_file)
+
+    parameters = dict(zip(saved["parameter"], saved["value"]))
+
+    intercept = float(parameters["intercept"])
+
+    coefficients = np.array(
+        ast.literal_eval(parameters["coefficients"])
+    )
+
+    # --------------------------------------------------
+    # 2. Retrieve agents and garments
+    # --------------------------------------------------
+
+    agents = results[0]
+    garments = results[1].copy()
+
+    # --------------------------------------------------
+    # 3. Add repair skills from garment owners
+    # --------------------------------------------------
+
+    repair_skills = agents.set_index("id")["repair_skills"]
+
+    garments["repair_skills"] = garments["owner_id"].map(
+        repair_skills
+    )
+
+    # --------------------------------------------------
+    # 4. Normalize using saved calibration means and SDs
+    # --------------------------------------------------
+
+    for col in ["repair_skills", "quality", "fit"]:
+
+        mean = float(parameters[col + "_mean"])
+        std = float(parameters[col + "_std"])
+
+        garments[col + "_z"] = (
+            garments[col] - mean
+        ) / std
+
+    # --------------------------------------------------
+    # 5. Calculate repair probabilities
+    # --------------------------------------------------
+
+    probabilities = predict_repair_probabilities(
+        intercept,
+        coefficients,
+        garments["repair_skills_z"].to_numpy(),
+        garments["quality_z"].to_numpy(),
+        garments["fit_z"].to_numpy(),
+        garments["garment_type"].to_numpy()
+    )
+
+    garments["repair_probability"] = probabilities
+
+    # --------------------------------------------------
+    # 6. Randomly draw repair outcomes
+    # --------------------------------------------------
+
+    garments["repair"] = rng.binomial(
+        1,
+        probabilities
+    )
+
+    return agents, garments
+
+def build_sustainable_disposal_model(
+    creation_function,
+    year,
+    shared_parameters,
+    country_parameters,
+    id_suffix,
+    target_sustainable_disposal_rate,
+    convenience_data
+):
+    """
+    Build and calibrate a discard vs sustainable disposal model.
+
+    Discarding is the complement of sustainable disposal.
+    """
+
+    # --------------------------------------------------
+    # 1. Create agents and garments
+    # --------------------------------------------------
+
+    agents, garments = create_agents_and_garments_for_both(
+        creation_function=creation_function,
+        year=year,
+        shared_parameters=shared_parameters,
+        country_parameters=country_parameters
+    )
+
+    # --------------------------------------------------
+    # 2. Add owner attributes to garments
+    # --------------------------------------------------
+
+    education_mapping = {
+        "Below primary": 0,
+        "Primary": 1,
+        "Secondary": 2,
+        "High school": 3,
+        "Bachelor": 4,
+        "Master": 5
+    }
+
+    # Map education to an ordinal numerical scale
+    agents["education"] = agents["education_level"].map(education_mapping)
+
+    # Calculate garment price from within-type and between-type pricing
+    garments["price"] = (
+        garments["within_type_price"] * garments["between_type_price"]
+    )
+
+    owner_attributes = [
+        "fashion_awareness",
+        "environmental_awareness"
+    ]
+
+    if id_suffix == "-in":
+        owner_attributes += ["income", "education"]
+
+    for attribute in owner_attributes:
+        owner_values = agents.set_index("id")[attribute]
+
+        garments[attribute] = garments["owner_id"].map(
+            owner_values
+        )
+
+    # --------------------------------------------------
+    # 3. Identify calibration population
+    # --------------------------------------------------
+
+    mask = garments["id"].astype(str).str.endswith(id_suffix)
+
+    if mask.sum() < 2:
+        raise ValueError(
+            "Insufficient observations in calibration population."
+        )
+
+    calibration_garments = garments.loc[mask].copy()
+
+    # --------------------------------------------------
+    # 4. Normalize continuous attributes
+    # --------------------------------------------------
+
+    attributes = [
+        "fashion_awareness",
+        "environmental_awareness",
+        "quality",
+        "price"
+    ]
+
+    if id_suffix == "-in":
+        attributes += ["income", "education"]
+
+    # Normalize using the relevant calibration population only
+    calibration_mask = garments["id"].astype(str).str.endswith(id_suffix)
+
+    garments, scaling_parameters = normalize_attributes(
+        garments,
+        attributes,
+        mask=calibration_mask
+    )
+
+    # --------------------------------------------------
+    # 5. Calculate price thresholds
+    # --------------------------------------------------
+
+    price_q25 = calibration_garments["price"].quantile(0.25)
+    price_q75 = calibration_garments["price"].quantile(0.75)
+
+    if price_q25 >= price_q75:
+        raise ValueError(
+            "Price interquartile range must be greater than zero."
+        )
+
+    # --------------------------------------------------
+    # 6. Calibrate discard model
+    # --------------------------------------------------
+
+    target_discard_rate = 1 - target_sustainable_disposal_rate
+
+    calibrated_beta, alpha, calibration = calibrate_sustainable_disposal_model(
+        garments.loc[mask],
+        target_discard_rate,
+        id_suffix,
+        price_q25,
+        price_q75
+    )
+
+    # --------------------------------------------------
+    # 7. Store reference recovery rate
+    # --------------------------------------------------
+
+    reference_recovery_rate = float(
+            convenience_data.loc[year, "recovery rate"]
+        )
+
+    # --------------------------------------------------
+    # 8. Save model parameters
+    # --------------------------------------------------
+
+    save_sustainable_disposal_model_parameters(
+        year=year,
+        id_suffix=id_suffix,
+        target_discard_rate=target_discard_rate,
+        calibrated_beta=calibrated_beta,
+        alpha=alpha,
+        calibration=calibration,
+        scaling_parameters=scaling_parameters,
+        price_q25=price_q25,
+        price_q75=price_q75,
+        reference_recovery_rate=reference_recovery_rate
+    )
+
+def predict_discard_probabilities(
+    alpha,
+    beta,
+    garments,
+    id_suffix,
+    price_q25,
+    price_q75,
+    convenience_change
+):
+    """
+    Calculate discard probabilities using a logistic model.
+
+    Low-priced garments have 1.36 times the discard odds
+    of high-priced garments.
+
+    Underwear/socks have 3.34 times the discard odds
+    of other garment types.
+
+    The convenience adjustment is applied proportionally
+    after calculating the base discard probabilities.
+    """
+
+    attributes = [
+        "fashion_awareness_z",
+        "environmental_awareness_z",
+        "quality_z"
+    ]
+
+    if id_suffix == "-in":
+        attributes += ["income_z", "education_z"]
+
+    X = garments[attributes].to_numpy(dtype=float)
+
+    # --------------------------------------------------
+    # 1. Continuous attribute effects
+    # --------------------------------------------------
+
+    linear_predictor = alpha + X @ beta
+
+    # --------------------------------------------------
+    # 2. Price effect
+    # --------------------------------------------------
+
+    price_score = (
+        (garments["price"].to_numpy() - price_q25)
+        / (price_q75 - price_q25)
+    )
+
+    price_score = np.clip(price_score, 0, 1)
+
+    # Bottom 25%: +log(1.36)
+    # Top 25%: baseline (0)
+    # Between: linear interpolation
+    price_effect = np.log(1.36) * (1 - price_score)
+
+    linear_predictor += price_effect
+
+    # --------------------------------------------------
+    # 3. Underwear / socks effect
+    # --------------------------------------------------
+
+    underwear = (
+        garments["garment_type"].to_numpy()
+        == "Underwear briefs/boxers and socks"
+    )
+
+    linear_predictor += underwear * np.log(3.34)
+
+    # --------------------------------------------------
+    # 4. Calculate base discard probabilities
+    # --------------------------------------------------
+
+    probabilities = expit(linear_predictor)
+
+    # --------------------------------------------------
+    # 5. Apply proportional convenience adjustment
+    # --------------------------------------------------
+
+    convenience_adjustment = 0.371 * convenience_change
+
+    probabilities *= (1 - convenience_adjustment)
+
+    # Keep probabilities within the valid interval
+    probabilities = np.clip(probabilities, 0, 1)
+
+    return probabilities
+
+def calculate_sustainable_disposal_correlations(X, probabilities):
+    """
+    Calculate expected Pearson correlations between
+    continuous attributes and the binary discard outcome.
+    """
+
+    mean_y = probabilities.mean()
+
+    std_y = np.sqrt(mean_y * (1 - mean_y))
+
+    correlations = []
+
+    for j in range(X.shape[1]):
+
+        x = X[:, j]
+
+        covariance = np.mean(
+            (x - x.mean()) * (probabilities - mean_y)
+        )
+
+        correlation = covariance / (
+            x.std(ddof=0) * std_y
+        )
+
+        correlations.append(correlation)
+
+    return np.array(correlations)
+
+def calibrate_sustainable_disposal_model(
+    garments,
+    target_discard_rate,
+    id_suffix,
+    price_q25,
+    price_q75
+):
+    """
+    Calibrate discard model coefficients and intercept.
+
+    The target discard rate applies to the entire calibration
+    population.
+
+    Price and underwear effects are fixed odds multipliers.
+    """
+
+    # --------------------------------------------------
+    # 1. Define attributes and target correlations
+    # --------------------------------------------------
+
+    attributes = [
+        "fashion_awareness_z",
+        "environmental_awareness_z",
+        "quality_z"
+    ]
+
+    target_correlations = {
+        "fashion_awareness_z": -0.13,
+        "environmental_awareness_z": -0.10,
+        "quality_z": -0.13
+    }
+
+    if id_suffix == "-in":
+        attributes += ["income_z", "education_z"]
+
+        target_correlations.update({
+            "income_z": -0.10,
+            "education_z": -0.20
+        })
+
+    targets = np.array([
+        target_correlations[col]
+        for col in attributes
+    ])
+
+    X = garments[attributes].to_numpy(dtype=float)
+
+    if not 0 < target_discard_rate < 1:
+        raise ValueError(
+            "Target discard rate must be between 0 and 1."
+        )
+
+    if not np.isfinite(X).all():
+        raise ValueError(
+            "Missing or non-finite attribute values."
+        )
+
+    if np.any(X.std(axis=0) == 0):
+        raise ValueError(
+            "At least one attribute has zero variance."
+        )
+
+    # --------------------------------------------------
+    # 2. Calculate fixed price and garment-type effects
+    # --------------------------------------------------
+
+    price_score = (
+        (garments["price"].to_numpy() - price_q25)
+        / (price_q75 - price_q25)
+    )
+
+    price_score = np.clip(price_score, 0, 1)
+
+    price_effect = np.log(1.36) * (1 - price_score)
+
+    underwear = (
+        garments["garment_type"].to_numpy()
+        == "Underwear briefs/boxers and socks"
+    )
+
+    underwear_effect = underwear * np.log(3.34)
+
+    fixed_effects = price_effect + underwear_effect
+
+    # --------------------------------------------------
+    # 3. Calculate probabilities and calibrate intercept
+    # --------------------------------------------------
+
+    def calculate_probabilities(beta):
+
+        linear_effect = X @ beta + fixed_effects
+
+        def intercept_objective(alpha):
+
+            probabilities = expit(alpha + linear_effect)
+
+            return probabilities.mean() - target_discard_rate
+
+        alpha = brentq(
+            intercept_objective,
+            -40,
+            40
+        )
+
+        probabilities = expit(alpha + linear_effect)
+
+        return alpha, probabilities
+
+    # --------------------------------------------------
+    # 4. Optimize coefficients
+    # --------------------------------------------------
+
+    def objective_function(beta):
+
+        _, probabilities = calculate_probabilities(beta)
+
+        achieved = calculate_sustainable_disposal_correlations(
+            X,
+            probabilities
+        )
+
+        return np.sum((achieved - targets) ** 2)
+
+    result = minimize(
+        objective_function,
+        x0=np.full(len(attributes), -0.1),
+        method="L-BFGS-B",
+        bounds=[(-20, 0)] * len(attributes)
+    )
+
+    if not result.success:
+        raise RuntimeError(
+            f"Disposal model optimization failed: {result.message}"
+        )
+
+    # --------------------------------------------------
+    # 5. Calculate final calibrated parameters
+    # --------------------------------------------------
+
+    beta = result.x
+
+    alpha, probabilities = calculate_probabilities(beta)
+
+    achieved = calculate_sustainable_disposal_correlations(
+        X,
+        probabilities
+    )
+
+    diagnostics = pd.DataFrame({
+        "target_correlation": targets,
+        "achieved_correlation": achieved,
+        "difference": achieved - targets
+    }, index=attributes)
+
+    calibration = {
+        "target_discard_rate": target_discard_rate,
+        "expected_discard_rate": probabilities.mean(),
+        "diagnostics": diagnostics,
+        "optimizer_success": result.success,
+        "objective_value": result.fun,
+        "population_size": len(garments),
+        "underwear_garments": int(underwear.sum()),
+        "price_q25": price_q25,
+        "price_q75": price_q75,
+        "underwear_odds_multiplier": 3.34,
+        "low_vs_high_price_odds_multiplier": 1.36
+    }
+
+    return beta, alpha, calibration
+
+def save_sustainable_disposal_model_parameters(
+    year,
+    id_suffix,
+    target_discard_rate,
+    calibrated_beta,
+    alpha,
+    calibration,
+    scaling_parameters,
+    price_q25,
+    price_q75,
+    reference_recovery_rate
+):
+    """
+    Save disposal model parameters and normalization values.
+    """
+
+    model_parameters = {
+        "year": year,
+        "id_suffix": id_suffix,
+        "target_discard_rate": target_discard_rate,
+        "intercept": alpha,
+        "coefficients": calibrated_beta.tolist(),
+        "expected_discard_rate": calibration["expected_discard_rate"],
+        "optimization_loss": calibration["objective_value"],
+        "population_size": calibration["population_size"],
+        "underwear_garments": calibration["underwear_garments"],
+        "price_q25": price_q25,
+        "price_q75": price_q75,
+        "underwear_odds_multiplier": 3.34,
+        "low_vs_high_price_odds_multiplier": 1.36,
+        "reference_recovery_rate": reference_recovery_rate
+    }
+
+    rows = [
+        {"parameter": key, "value": str(value)}
+        for key, value in model_parameters.items()
+    ]
+
+    # Add normalization parameters
+    for col, values in scaling_parameters.items():
+
+        rows.append({
+            "parameter": col + "_mean",
+            "value": values["mean"]
+        })
+
+        rows.append({
+            "parameter": col + "_std",
+            "value": values["std"]
+        })
+
+    # Add correlation diagnostics
+    for attribute, row in calibration["diagnostics"].iterrows():
+
+        rows.append({
+            "parameter": attribute + "_target_correlation",
+            "value": row["target_correlation"]
+        })
+
+        rows.append({
+            "parameter": attribute + "_achieved_correlation",
+            "value": row["achieved_correlation"]
+        })
+
+    pd.DataFrame(rows).to_csv(
+        f"sustainable_disposal_model_{year}{id_suffix}.csv",
+        index=False
+    )
+
+def draw_sustainable_disposal(
+    results,
+    model_file,
+    convenience_data,
+    year,
+    random_number=39
+):
+    """
+    Assign discard and sustainable disposal outcomes to garments
+    using the calibrated sustainable disposal model.
+
+    The saved reference-year parameters are reused in subsequent
+    years. The annual convenience adjustment is applied after
+    calculating the base discard probabilities.
+    """
+
+    rng = np.random.default_rng(random_number)
+
+    # --------------------------------------------------
+    # 1. Load saved model parameters
+    # --------------------------------------------------
+
+    saved = pd.read_csv(model_file)
+
+    parameters = dict(zip(saved["parameter"], saved["value"]))
+
+    intercept = float(parameters["intercept"])
+
+    coefficients = np.array(
+        ast.literal_eval(parameters["coefficients"])
+    )
+
+    id_suffix = parameters["id_suffix"]
+
+    price_q25 = float(parameters["price_q25"])
+    price_q75 = float(parameters["price_q75"])
+
+    reference_recovery_rate = float(
+        parameters["reference_recovery_rate"]
+    )
+
+    # --------------------------------------------------
+    # 2. Calculate annual convenience change
+    # --------------------------------------------------
+    
+    current_recovery_rate = float(
+        convenience_data.loc[year, "recovery rate"]
+    )
+
+    convenience_change = (
+        current_recovery_rate - reference_recovery_rate
+    ) / reference_recovery_rate
+
+    # --------------------------------------------------
+    # 3. Retrieve agents and garments
+    # --------------------------------------------------
+
+    agents = results[0]
+    garments = results[1].copy()
+
+    # --------------------------------------------------
+    # 3. Map owner attributes to garments
+    # --------------------------------------------------
+
+    education_mapping = {
+        "Below primary": 0,
+        "Primary": 1,
+        "Secondary": 2,
+        "High school": 3,
+        "Bachelor": 4,
+        "Master": 5
+    }
+
+    if id_suffix == "-in":
+
+        agents["education"] = agents["education_level"].map(
+            education_mapping
+        )
+
+    owner_attributes = [
+        "fashion_awareness",
+        "environmental_awareness"
+    ]
+
+    if id_suffix == "-in":
+        owner_attributes += ["income", "education"]
+
+    for attribute in owner_attributes:
+
+        owner_values = agents.set_index("id")[attribute]
+
+        garments[attribute] = garments["owner_id"].map(
+            owner_values
+        )
+
+    # --------------------------------------------------
+    # 4. Calculate garment price
+    # --------------------------------------------------
+
+    garments["price"] = (
+        garments["within_type_price"]
+        * garments["between_type_price"]
+    )
+
+    # --------------------------------------------------
+    # 5. Normalize using saved calibration means and SDs
+    # --------------------------------------------------
+
+    attributes = [
+        "fashion_awareness",
+        "environmental_awareness",
+        "quality",
+        "price"
+    ]
+
+    if id_suffix == "-in":
+        attributes += ["income", "education"]
+
+    for col in attributes:
+
+        mean = float(parameters[col + "_mean"])
+        std = float(parameters[col + "_std"])
+
+        garments[col + "_z"] = (
+            garments[col] - mean
+        ) / std
+
+    # --------------------------------------------------
+    # 6. Calculate discard probabilities
+    # --------------------------------------------------
+
+    probabilities = predict_discard_probabilities(
+        alpha=intercept,
+        beta=coefficients,
+        garments=garments,
+        id_suffix=id_suffix,
+        price_q25=price_q25,
+        price_q75=price_q75,
+        convenience_change=convenience_change
+    )
+
+    garments["discard_probability"] = probabilities
+
+    # --------------------------------------------------
+    # 7. Randomly draw discard outcomes
+    # --------------------------------------------------
+
+    garments["discard"] = rng.binomial(
+        1,
+        probabilities
+    )
+
+    # --------------------------------------------------
+    # 8. Calculate sustainable disposal
+    # --------------------------------------------------
+
+    garments["sustainable_disposal_probability"] = (
+        1 - garments["discard_probability"]
+    )
+
+    garments["sustainable_disposal"] = (
+        1 - garments["discard"]
+    )
+
+    return agents, garments
+
+def build_disposal_pathway_model(
+    results,
+    year,
+    id_suffix,
+    target_pathway_rates
+):
+    """
+    Build and calibrate a sustainable disposal pathway model.
+
+    Only sustainably disposed garments are included in the
+    calibration and pathway assignment.
+    """
+
+    # --------------------------------------------------
+    # 1. Retrieve agents and garments
+    # --------------------------------------------------
+
+    agents = results[0]
+    garments = results[1].copy()
+
+    # --------------------------------------------------
+    # 2. Add owner attributes to garments
+    # --------------------------------------------------
+
+    owner_attributes = [
+        "fashion_awareness",
+        "charity_concern"
+    ]
+
+    for attribute in owner_attributes:
+        owner_values = agents.set_index("id")[attribute]
+
+        garments[attribute] = garments["owner_id"].map(
+            owner_values
+        )
+
+    # --------------------------------------------------
+    # 3. Identify calibration population
+    # --------------------------------------------------
+
+    mask = garments["sustainable_disposal"] == 1
+
+    if mask.sum() < 2:
+        raise ValueError(
+            "Insufficient sustainably disposed garments "
+            "for pathway calibration."
+        )
+
+    # --------------------------------------------------
+    # 4. Normalize attributes
+    # --------------------------------------------------
+
+    attributes = [
+        "fashion_awareness",
+        "charity_concern"
+    ]
+
+    garments, scaling_parameters = normalize_attributes(
+        garments,
+        attributes,
+        mask=mask
+    )
+
+    calibration_garments = garments.loc[mask].copy()
+
+    # --------------------------------------------------
+    # 5. Calibrate pathway model
+    # --------------------------------------------------
+
+    calibrated_coefficients, intercepts, calibration = (
+        calibrate_disposal_pathway_model(
+            garments=calibration_garments,
+            target_pathway_rates=target_pathway_rates
+        )
+    )
+
+    # --------------------------------------------------
+    # 6. Save model parameters
+    # --------------------------------------------------
+
+    save_disposal_pathway_model_parameters(
+        year=year,
+        id_suffix=id_suffix,
+        target_pathway_rates=target_pathway_rates,
+        calibrated_coefficients=calibrated_coefficients,
+        intercepts=intercepts,
+        calibration=calibration,
+        scaling_parameters=scaling_parameters
+    )
+
+def predict_disposal_pathway_probabilities(
+    coefficients,
+    intercepts,
+    garments
+):
+    """
+    Calculate probabilities for the four sustainable
+    disposal pathways using a multinomial logistic model.
+    """
+
+    attributes = [
+        "fashion_awareness_z",
+        "charity_concern_z"
+    ]
+
+    X = garments[attributes].to_numpy(dtype=float)
+
+    coefficients = np.asarray(coefficients, dtype=float)
+    intercepts = np.asarray(intercepts, dtype=float)
+
+    if not np.isfinite(X).all():
+        raise ValueError(
+            "Missing or non-finite attribute values."
+        )
+
+    linear_predictor = intercepts + X @ coefficients.T
+
+    # Softmax transformation.
+    linear_predictor -= linear_predictor.max(
+        axis=1,
+        keepdims=True
+    )
+
+    exp_predictor = np.exp(linear_predictor)
+
+    probabilities = (
+        exp_predictor
+        / exp_predictor.sum(axis=1, keepdims=True)
+    )
+
+    return probabilities
+
+def calculate_disposal_pathway_correlations(
+    X,
+    probabilities
+):
+    """
+    Calculate expected Pearson correlations between
+    continuous attributes and the individual pathway outcomes.
+    """
+
+    correlations = np.zeros(
+        (X.shape[1], probabilities.shape[1])
+    )
+
+    for j in range(X.shape[1]):
+
+        x = X[:, j]
+
+        for k in range(probabilities.shape[1]):
+
+            p = probabilities[:, k]
+
+            mean_y = p.mean()
+            std_y = np.sqrt(mean_y * (1 - mean_y))
+
+            covariance = np.mean(
+                (x - x.mean()) * (p - mean_y)
+            )
+
+            correlations[j, k] = (
+                covariance / (x.std(ddof=0) * std_y)
+            )
+
+    return correlations
+
+def calibrate_disposal_pathway_model(
+    garments,
+    target_pathway_rates
+):
+    """
+    Calibrate a multinomial disposal pathway model.
+
+    Target correlations:
+        fashion awareness -> donation to friends/family: 0.12
+        charity concern -> donation to charity: 0.36
+
+    All other predictor effects are fixed at zero.
+    """
+
+    pathway_names = [
+        "recycling",
+        "donation_to_charity",
+        "donation_to_friends_or_family",
+        "selling"
+    ]
+
+    attributes = [
+        "fashion_awareness_z",
+        "charity_concern_z"
+    ]
+
+    target_correlations = {
+        ("fashion_awareness_z",
+         "donation_to_friends_or_family"): 0.12,
+
+        ("charity_concern_z",
+         "donation_to_charity"): 0.36
+    }
+
+    # --------------------------------------------------
+    # 1. Validate target rates
+    # --------------------------------------------------
+
+    if set(target_pathway_rates) != set(pathway_names):
+        raise ValueError(
+            f"Target rates must contain exactly: {pathway_names}"
+        )
+
+    targets = np.array([
+        target_pathway_rates[pathway]
+        for pathway in pathway_names
+    ], dtype=float)
+
+    if (
+        not np.isfinite(targets).all()
+        or np.any(targets <= 0)
+        or not np.isclose(targets.sum(), 1.0)
+    ):
+        raise ValueError(
+            "Target pathway rates must be positive, "
+            "finite, and sum to 1."
+        )
+
+    # --------------------------------------------------
+    # 2. Prepare predictors
+    # --------------------------------------------------
+
+    X = garments[attributes].to_numpy(dtype=float)
+
+    if not np.isfinite(X).all():
+        raise ValueError(
+            "Missing or non-finite attribute values."
+        )
+
+    if np.any(X.std(axis=0) == 0):
+        raise ValueError(
+            "At least one attribute has zero variance."
+        )
+
+    # --------------------------------------------------
+    # 3. Calculate intercepts for target pathway rates
+    # --------------------------------------------------
+
+    def calculate_intercepts(beta):
+
+        # Coefficients:
+        # Rows = pathways
+        # Columns = fashion awareness, charity concern
+
+        coefficients = np.zeros((4, 2))
+
+        coefficients[1, 1] = beta[1]  # Charity concern
+        coefficients[2, 0] = beta[0]  # Fashion awareness
+
+        linear_effect = X @ coefficients.T
+
+        # Selling is the reference pathway, with intercept 0.
+        def intercept_objective(intercepts):
+
+            full_intercepts = np.append(intercepts, 0.0)
+
+            logits = linear_effect + full_intercepts
+
+            probabilities = softmax(logits, axis=1)
+
+            loss = (
+                np.mean(logsumexp(logits, axis=1))
+                - np.dot(targets[:3], intercepts)
+            )
+
+            gradient = (
+                probabilities[:, :3].mean(axis=0)
+                - targets[:3]
+            )
+
+            return loss, gradient
+
+        result = minimize(
+            intercept_objective,
+            x0=np.log(targets[:3] / targets[3]),
+            method="L-BFGS-B",
+            jac=True,
+            options={
+                "ftol": 1e-12,
+                "gtol": 1e-10,
+                "maxiter": 1000
+            }
+        )
+
+        intercepts = np.append(result.x, 0.0)
+
+        return coefficients, intercepts
+
+    # --------------------------------------------------
+    # 4. Define correlation objective
+    # --------------------------------------------------
+
+    X_correlations = X
+
+    def objective_function(beta):
+
+        coefficients, intercepts = calculate_intercepts(beta)
+
+        logits = intercepts + X @ coefficients.T
+        probabilities = softmax(logits, axis=1)
+
+        achieved = calculate_disposal_pathway_correlations(
+            X_correlations,
+            probabilities
+        )
+
+        # Only the two specified correlations are calibrated.
+        error_fashion = (
+            achieved[0, 2] - 0.12
+        )
+
+        error_charity = (
+            achieved[1, 1] - 0.36
+        )
+
+        return (
+            error_fashion ** 2
+            + error_charity ** 2
+        )
+
+    # --------------------------------------------------
+    # 5. Optimize coefficients
+    # --------------------------------------------------
+
+    result = minimize(
+        objective_function,
+        x0=np.array([0.1, 0.1]),
+        method="L-BFGS-B",
+        bounds=[(0, 20), (0, 20)],
+        options={
+            "ftol": 1e-12,
+            "maxiter": 1000
+        }
+    )
+
+    if not result.success:
+        raise RuntimeError(
+            "Pathway model optimization failed: "
+            f"{result.message}"
+        )
+
+    # --------------------------------------------------
+    # 6. Calculate final calibrated parameters
+    # --------------------------------------------------
+
+    beta = result.x
+
+    coefficients, intercepts = calculate_intercepts(beta)
+
+    probabilities = softmax(
+        intercepts + X @ coefficients.T,
+        axis=1
+    )
+
+    achieved_correlations = (
+        calculate_disposal_pathway_correlations(
+            X,
+            probabilities
+        )
+    )
+
+    # --------------------------------------------------
+    # 7. Create calibration diagnostics
+    # --------------------------------------------------
+
+    diagnostics = pd.DataFrame(
+        index=[
+            "fashion_awareness_z",
+            "charity_concern_z"
+        ],
+        columns=[
+            "donation_to_friends_or_family",
+            "donation_to_charity"
+        ],
+        dtype=float
+    )
+
+    diagnostics.loc[
+        "fashion_awareness_z",
+        "donation_to_friends_or_family"
+    ] = achieved_correlations[0, 2]
+
+    diagnostics.loc[
+        "charity_concern_z",
+        "donation_to_charity"
+    ] = achieved_correlations[1, 1]
+
+    target_diagnostics = pd.DataFrame({
+        "target_correlation": [0.12, 0.36],
+        "achieved_correlation": [
+            achieved_correlations[0, 2],
+            achieved_correlations[1, 1]
+        ]
+    }, index=[
+        "fashion_awareness_to_donation_to_friends_or_family",
+        "charity_concern_to_donation_to_charity"
+    ])
+
+    calibration = {
+        "target_pathway_rates": dict(
+            zip(pathway_names, targets)
+        ),
+        "expected_pathway_rates": dict(
+            zip(pathway_names, probabilities.mean(axis=0))
+        ),
+        "diagnostics": target_diagnostics,
+        "population_size": len(garments),
+        "objective_value": result.fun,
+        "optimizer_success": result.success
+    }
+
+    return coefficients, intercepts, calibration
+
+def save_disposal_pathway_model_parameters(
+    year,
+    id_suffix,
+    target_pathway_rates,
+    calibrated_coefficients,
+    intercepts,
+    calibration,
+    scaling_parameters
+):
+    """
+    Save disposal pathway model parameters and
+    normalization values.
+    """
+
+    model_parameters = {
+        "year": year,
+        "id_suffix": id_suffix,
+        "coefficients": calibrated_coefficients.tolist(),
+        "intercepts": intercepts.tolist(),
+        "population_size": calibration["population_size"],
+        "optimization_loss": calibration["objective_value"]
+    }
+
+    # Add target and expected pathway rates.
+    for pathway, rate in target_pathway_rates.items():
+
+        model_parameters[
+            pathway + "_target_rate"
+        ] = rate
+
+        model_parameters[
+            pathway + "_expected_rate"
+        ] = calibration["expected_pathway_rates"][pathway]
+
+    rows = [
+        {
+            "parameter": key,
+            "value": str(value)
+        }
+        for key, value in model_parameters.items()
+    ]
+
+    # Add normalization parameters.
+    for col, values in scaling_parameters.items():
+
+        rows.append({
+            "parameter": col + "_mean",
+            "value": values["mean"]
+        })
+
+        rows.append({
+            "parameter": col + "_std",
+            "value": values["std"]
+        })
+
+    # Add correlation diagnostics.
+    for name, row in calibration["diagnostics"].iterrows():
+
+        rows.append({
+            "parameter": name + "_target_correlation",
+            "value": row["target_correlation"]
+        })
+
+        rows.append({
+            "parameter": name + "_achieved_correlation",
+            "value": row["achieved_correlation"]
+        })
+
+    pd.DataFrame(rows).to_csv(
+        f"disposal_pathway_model_{year}{id_suffix}.csv",
+        index=False
+    )
+
+def draw_disposal_pathway(
+    results,
+    model_file,
+    random_number=39
+):
+    """
+    Assign sustainable disposal pathways to garments using
+    the calibrated multinomial disposal pathway model.
+
+    Only garments with sustainable_disposal == 1 receive
+    a disposal pathway.
+
+    Saved model parameters and normalization values ensure
+    consistency across years.
+    """
+
+    rng = np.random.default_rng(random_number)
+
+    # --------------------------------------------------
+    # 1. Load saved model parameters
+    # --------------------------------------------------
+
+    saved = pd.read_csv(model_file)
+
+    parameters = dict(
+        zip(saved["parameter"], saved["value"])
+    )
+
+    intercepts = np.array(
+        ast.literal_eval(parameters["intercepts"]),
+        dtype=float
+    )
+
+    coefficients = np.array(
+        ast.literal_eval(parameters["coefficients"]),
+        dtype=float
+    )
+
+    # --------------------------------------------------
+    # 2. Retrieve agents and garments
+    # --------------------------------------------------
+
+    agents = results[0]
+    garments = results[1].copy()
+
+    # --------------------------------------------------
+    # 3. Identify sustainably disposed garments
+    # --------------------------------------------------
+
+    mask = (
+        garments["sustainable_disposal"]
+        .eq(1)
+        .fillna(False)
+    )
+
+    if mask.sum() == 0:
+        raise ValueError(
+            "No sustainably disposed garments found."
+        )
+
+    # --------------------------------------------------
+    # 4. Map owner attributes to garments
+    # --------------------------------------------------
+
+    owner_attributes = [
+        "fashion_awareness",
+        "charity_concern"
+    ]
+
+    for attribute in owner_attributes:
+
+        owner_values = agents.set_index("id")[attribute]
+
+        garments[attribute] = garments["owner_id"].map(
+            owner_values
+        )
+
+    # --------------------------------------------------
+    # 5. Normalize using saved calibration means and SDs
+    # --------------------------------------------------
+
+    attributes = [
+        "fashion_awareness",
+        "charity_concern"
+    ]
+
+    for col in attributes:
+
+        mean = float(parameters[col + "_mean"])
+        std = float(parameters[col + "_std"])
+
+        if not np.isfinite(std) or std <= 0:
+            raise ValueError(
+                f"Invalid saved standard deviation for {col}."
+            )
+
+        garments[col + "_z"] = (
+            garments[col] - mean
+        ) / std
+
+    # --------------------------------------------------
+    # 6. Calculate pathway probabilities
+    # --------------------------------------------------
+
+    pathway_names = [
+        "recycling",
+        "donation_to_charity",
+        "donation_to_friends_or_family",
+        "selling"
+    ]
+
+    probabilities = predict_disposal_pathway_probabilities(
+        coefficients=coefficients,
+        intercepts=intercepts,
+        garments=garments.loc[mask]
+    )
+
+    if not np.isfinite(probabilities).all():
+        raise ValueError(
+            "Pathway probabilities contain missing "
+            "or non-finite values."
+        )
+
+    if not np.allclose(
+        probabilities.sum(axis=1),
+        1.0
+    ):
+        raise ValueError(
+            "Pathway probabilities do not sum to 1."
+        )
+
+    # --------------------------------------------------
+    # 7. Initialize pathway probability and outcome columns
+    # --------------------------------------------------
+
+    for pathway in pathway_names:
+
+        garments[pathway + "_probability"] = np.nan
+
+        garments[pathway] = pd.Series(
+            pd.NA,
+            index=garments.index,
+            dtype="Int64"
+        )
+
+    # Assign probabilities only to sustainably disposed garments.
+    for i, pathway in enumerate(pathway_names):
+
+        garments.loc[
+            mask,
+            pathway + "_probability"
+        ] = probabilities[:, i]
+
+    # --------------------------------------------------
+    # 8. Randomly draw disposal pathways
+    # --------------------------------------------------
+
+    sampled_pathways = np.array([
+        rng.choice(len(pathway_names), p=row)
+        for row in probabilities
+    ])
+
+    for i, pathway in enumerate(pathway_names):
+
+        garments.loc[mask, pathway] = (
+            sampled_pathways == i
+        ).astype(int)
+
+    return agents, garments
+
+def create_country_agents_and_garments(
+    country,
+    year,
+    shared_parameters,
+    country_parameters,
+    creation_function
+):
+    """
+    Create agents and garments using shared and country-specific
+    parameters.
+    """
+
+    parameters = {
+        **shared_parameters,
+        **country_parameters[country]
+    }
+
+    return creation_function(
+        year=year,
+        **parameters
+    )
 
 def construct_lifespan_effects(
     garments_2018,
@@ -1110,6 +2940,12 @@ def construct_lifespan_effects(
         0.054 * garments["repair_skills"]
     )
 
+    garments["repair_effect"] = np.where(
+        garments["repair"] == 1,
+        1.3,
+        0
+    )
+
     # --------------------------------------------------
     # 7. Calculate total lifespan adjustment
     # --------------------------------------------------
@@ -1123,7 +2959,8 @@ def construct_lifespan_effects(
         "disposal_reason_effect",
         "purchased_pieces_effect",
         "fashion_awareness_effect",
-        "repair_skills_effect"
+        "repair_skills_effect",
+        "repair_effect"
     ]
 
     garments["lifespan_adjustment"] = garments[
@@ -1389,6 +3226,13 @@ def calculate_expected_lifespan(
         0.054 * garments["repair_skills"]
     )
 
+    # Repair
+    garments["repair_effect"] = np.where(
+        garments["repair"] == 1,
+        1.3,
+        0
+    )
+
     # --------------------------------------------------
     # 8. Calculate total individual lifespan adjustment
     # --------------------------------------------------
@@ -1402,7 +3246,8 @@ def calculate_expected_lifespan(
         "disposal_reason_effect",
         "purchased_pieces_effect",
         "fashion_awareness_effect",
-        "repair_skills_effect"
+        "repair_skills_effect",
+        "repair_effect"
     ]
 
     garments["lifespan_adjustment"] = garments[
