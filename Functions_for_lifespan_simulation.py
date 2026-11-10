@@ -3168,6 +3168,7 @@ def calculate_expected_lifespan(
 
     return garments
 
+
 def calculate_country_disposal_rates(
     country,
     years,
@@ -3178,23 +3179,19 @@ def calculate_country_disposal_rates(
     disposal_reason_model_file,
     disposal_pathway_model_file,
     convenience_data,
+    garment_quality_distribution,
     random_number=39
 ):
     """
-    Calculate annual garment disposal rates for a specific country.
+    Calculate annual mass-based garment disposal rates for a specific country.
 
-    For each year:
-    1. Create agents and garments.
-    2. Draw disposal reasons.
-    3. Draw repair outcomes.
-    4. Draw disposal outcomes and specific sustainable disposal pathways.
-    5. Calculate the share of garments assigned to each outcome.
+    Disposal rates are weighted by the average mass of each garment type.
 
     Returns
     -------
     pd.DataFrame
-        Annual disposal rates, with years as the index and
-        disposal outcomes as columns.
+        Annual mass-based disposal rates (percentages),
+        with years as the index and disposal outcomes as columns.
     """
 
     disposal_columns = [
@@ -3247,13 +3244,26 @@ def calculate_country_disposal_rates(
             random_number=seed + 3
         )
 
-        # 5. Calculate disposal rates
-        garments = results[1]
+        # 5. Calculate mass-based disposal rates
+        garments = results[1].copy()
 
+        # Map average garment weight and convert grams to kg
+        garments["garment_weight"] = (
+            garments["garment_type"].map(
+                garment_quality_distribution["average_weight"]
+            ) / 1000
+        )
+
+        # Calculate total garment mass
+        total_mass = garments["garment_weight"].sum()
+
+        # Calculate mass assigned to each disposal outcome
         rates = (
             garments[disposal_columns]
             .fillna(0)
-            .mean()
+            .mul(garments["garment_weight"], axis=0)
+            .sum()
+            / total_mass
         )
 
         annual_rates.append(rates)
@@ -3362,6 +3372,7 @@ def plot_disposal_rates(disposal_rates, country):
     plt.tight_layout()
     plt.show()
 
+
 def calculate_country_lifespan_distribution(
     country,
     years,
@@ -3370,25 +3381,26 @@ def calculate_country_lifespan_distribution(
     creation_function,
     repair_model_file,
     disposal_reason_model_file,
+    garment_quality_distribution,
     random_number=39,
     percentile_step=1
 ):
     """
-    Calculate the annual distribution of expected garment lifespans
-    for a specific country.
+    Calculate the annual mass-weighted distribution of expected garment
+    lifespans for a specific country.
 
     For each year:
     1. Create agents and garments.
     2. Draw disposal reasons.
     3. Draw repair outcomes.
     4. Calculate the expected lifespan of each garment.
-    5. Calculate the lifespan distribution using percentiles.
+    5. Calculate mass-weighted lifespan percentiles.
 
     Returns
     -------
     pd.DataFrame
-        Annual lifespan distributions, with years as the index
-        and percentiles as columns.
+        Annual mass-weighted lifespan distributions, with years as the
+        index and percentiles as columns.
     """
 
     percentiles = np.arange(
@@ -3433,15 +3445,37 @@ def calculate_country_lifespan_distribution(
             agents=results[0]
         )
 
-        # 5. Calculate lifespan percentiles
-        lifespan_percentiles = np.nanpercentile(
-            garments["expected_lifespan"],
-            percentiles
+        # 5. Map average garment weight (convert grams to kg)
+        garment_weights = (
+            garments["garment_type"].map(
+                garment_quality_distribution["average_weight"]
+            ) / 1000
+        )
+
+        # Keep only observations with valid lifespan and weight
+        valid = (
+            garments["expected_lifespan"].notna()
+            & garment_weights.notna()
+            & (garment_weights > 0)
+        )
+
+        lifespans = garments.loc[
+            valid, "expected_lifespan"
+        ].to_numpy()
+
+        weights = garment_weights[valid].to_numpy()
+
+        # 6. Calculate mass-weighted lifespan percentiles
+        lifespan_percentiles = np.percentile(
+            lifespans,
+            percentiles,
+            weights=weights,
+            method="inverted_cdf"
         )
 
         annual_distributions.append(lifespan_percentiles)
 
-    # 6. Create DataFrame
+    # 7. Create DataFrame
     lifespan_distribution = pd.DataFrame(
         annual_distributions,
         index=years,
