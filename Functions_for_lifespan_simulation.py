@@ -720,20 +720,10 @@ def build_disposal_reason_model(
     year,
     shared_parameters,
     country_parameters,
-    targets,
+    gender_targets,
     effects
 ):
-    """
-    Build and calibrate a disposal model combining garment data from the
-    Netherlands and India. The model estimates disposal probabilities
-    for quality, fit, and fashion based on garment characteristics
-    and specified target shares.
-    """
-
-    # --------------------------------------------------
-    # 1. Create and combine agents and garments
-    # --------------------------------------------------
-
+    # 1. Create populations
     agents, garments = create_agents_and_garments_for_both(
         creation_function=creation_function,
         year=year,
@@ -741,77 +731,87 @@ def build_disposal_reason_model(
         country_parameters=country_parameters
     )
 
-    # --------------------------------------------------
-    # 2. Add owner fashion awareness to garments
-    # --------------------------------------------------
-
+    # 2. Add owner attributes to garments
+    owner_gender = agents.set_index("id")["gender"]
     fashion_awareness = agents.set_index("id")["fashion_awareness"]
 
+    garments["gender"] = garments["owner_id"].map(owner_gender)
     garments["fashion_awareness"] = garments["owner_id"].map(
         fashion_awareness
     )
 
-    # --------------------------------------------------
-    # 3. Normalize disposal attributes
-    # --------------------------------------------------
-
-    attributes = [
-        "fashion_awareness",
-        "fit",
-        "quality"
-    ]
+    # 3. Normalize attributes globally
+    attributes = ["fashion_awareness", "fit", "quality"]
 
     garments, scaling_parameters = normalize_attributes(
-        garments,
-        attributes
+        garments, attributes
     )
-
-    # --------------------------------------------------
-    # 4. Prepare calibration data
-    # --------------------------------------------------
-
-    targets = np.asarray(targets, dtype=float)
-    targets = targets / targets.sum()
-
-    effects = np.asarray(effects, dtype=float)
-
-    if len(targets) != 3 or len(effects) != 3:
-        raise ValueError("Provide three targets and three effects.")
 
     F = garments["fashion_awareness_z"].to_numpy()
     P = garments["fit_z"].to_numpy()
     Q = garments["quality_z"].to_numpy()
 
-    # --------------------------------------------------
-    # 5. Calibrate intercepts
-    # --------------------------------------------------
+    effects = np.asarray(effects, dtype=float)
 
-    intercepts, optimization_loss = calibrate_intercepts(
-        targets, effects, F, P, Q
-    )
+    if len(effects) != 3:
+        raise ValueError("Provide three effects.")
 
-    # --------------------------------------------------
-    # 6. Calculate final probabilities
-    # --------------------------------------------------
+    # 4. Calibrate separate intercepts for each gender
+    gender_intercepts = {}
+    normalized_targets = {}
+    optimization_losses = {}
 
-    probabilities = predict_disposal_reason_probabilities(
-        intercepts, effects, F, P, Q
-    )
+    for gender, target in gender_targets.items():
+
+        target = np.asarray(target, dtype=float)
+        target = target / target.sum()
+
+        mask = garments["gender"].to_numpy() == gender
+
+        if not mask.any():
+            raise ValueError(f"No garments found for gender: {gender}")
+
+        intercepts, loss = calibrate_intercepts(
+            target,
+            effects,
+            F[mask],
+            P[mask],
+            Q[mask]
+        )
+
+        gender_intercepts[gender] = intercepts
+        normalized_targets[gender] = target
+        optimization_losses[gender] = loss
+
+    # 5. Calculate probabilities using gender-specific intercepts
+    probabilities = np.zeros((len(garments), 3))
+
+    for gender, intercepts in gender_intercepts.items():
+
+        mask = garments["gender"].to_numpy() == gender
+
+        probabilities[mask] = predict_disposal_reason_probabilities(
+            intercepts,
+            effects,
+            F[mask],
+            P[mask],
+            Q[mask]
+        )
+
+    if np.isnan(probabilities).any():
+        raise ValueError("Some garments have no calibrated gender.")
 
     garments["p_quality"] = probabilities[:, 0]
     garments["p_fit"] = probabilities[:, 1]
     garments["p_fashion"] = probabilities[:, 2]
 
-    # --------------------------------------------------
-    # 7. Save model parameters
-    # --------------------------------------------------
-
+    # 6. Save model parameters
     save_disposal_reason_model_parameters(
         year,
-        targets,
+        normalized_targets,
         effects,
-        intercepts,
-        optimization_loss,
+        gender_intercepts,
+        optimization_losses,
         scaling_parameters
     )
 
@@ -920,20 +920,18 @@ def save_disposal_reason_model_parameters(
     targets,
     effects,
     intercepts,
-    optimization_loss,
+    optimization_losses,
     scaling_parameters
 ):
-    """
-    Save disposal reason model parameters and normalization values
-    to a CSV file.
-    """
-    
     model_parameters = {
         "year": year,
-        "targets": targets.tolist(),
+        "targets": targets,
         "effects": effects.tolist(),
-        "intercepts": intercepts.tolist(),
-        "optimization_loss": optimization_loss
+        "intercepts": {
+            gender: values.tolist()
+            for gender, values in intercepts.items()
+        },
+        "optimization_losses": optimization_losses
     }
 
     rows = [
@@ -941,7 +939,6 @@ def save_disposal_reason_model_parameters(
         for key, value in model_parameters.items()
     ]
 
-    # Add the means and standard deviations used for normalization.
     for col, values in scaling_parameters.items():
         rows.append({
             "parameter": col + "_mean",
@@ -957,58 +954,68 @@ def save_disposal_reason_model_parameters(
         index=False
     )
 
-def draw_disposal_reasons(results, model_file="disposal_reason_model_2022.csv", random_number=39):
-    """
-    Assign a disposal reason to each garment by sampling from probabilities
-    calculated using the calibrated disposal model. The saved model parameters
-    and 2022 normalization values are used to ensure consistency across years.
-    """
-
-    rng=np.random.default_rng(random_number)
+def draw_disposal_reasons(
+    results,
+    model_file="disposal_reason_model_2015.csv",
+    random_number=39
+):
+    rng = np.random.default_rng(random_number)
 
     # 1. Load saved model parameters
     saved = pd.read_csv(calibration_results / model_file)
     parameters = dict(zip(saved["parameter"], saved["value"]))
 
-    intercepts = np.array(ast.literal_eval(parameters["intercepts"]))
+    gender_intercepts = ast.literal_eval(parameters["intercepts"])
     effects = np.array(ast.literal_eval(parameters["effects"]))
 
     # 2. Retrieve agents and garments
     agents = results[0]
     garments = results[1].copy()
 
-    # 3. Add fashion awareness from garment owners
+    # 3. Add owner attributes
+    owner_gender = agents.set_index("id")["gender"]
     fashion_awareness = agents.set_index("id")["fashion_awareness"]
 
+    garments["gender"] = garments["owner_id"].map(owner_gender)
     garments["fashion_awareness"] = garments["owner_id"].map(
         fashion_awareness
     )
 
-    # 4. Normalize using the saved 2022 means and SDs
+    # 4. Normalize using saved calibration values
     for col in ["fashion_awareness", "fit", "quality"]:
         mean = float(parameters[col + "_mean"])
         std = float(parameters[col + "_std"])
 
         garments[col + "_z"] = (garments[col] - mean) / std
 
-    # 5. Calculate probabilities
+    # 5. Calculate probabilities using gender-specific intercepts
     F = garments["fashion_awareness_z"].to_numpy()
     P = garments["fit_z"].to_numpy()
     Q = garments["quality_z"].to_numpy()
 
-    aQ, aP, aF = intercepts
-    bQ, bP, bF = effects
+    probabilities = np.zeros((len(garments), 3))
 
-    scores = np.column_stack([
-        aQ - bQ * Q,
-        aP + bP * P,
-        aF + bF * F
-    ])
+    for gender, intercepts in gender_intercepts.items():
 
-    exp_scores = np.exp(scores - scores.max(axis=1, keepdims=True))
-    probabilities = exp_scores / exp_scores.sum(axis=1, keepdims=True)
+        mask = garments["gender"].to_numpy() == gender
 
-    # 6. Randomly draw one reason per garment
+        if mask.any():
+            probabilities[mask] = predict_disposal_reason_probabilities(
+                np.array(intercepts),
+                effects,
+                F[mask],
+                P[mask],
+                Q[mask]
+            )
+
+    if np.isnan(probabilities).any() or not np.allclose(
+        probabilities.sum(axis=1), 1
+    ):
+        raise ValueError(
+            "Some garments have missing or invalid disposal probabilities."
+        )
+
+    # 6. Randomly draw one disposal reason per garment
     reasons = ["quality", "fit", "fashion"]
 
     garments["disposal_reason"] = [

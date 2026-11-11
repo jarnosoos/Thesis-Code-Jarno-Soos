@@ -1,0 +1,12 @@
+parameter,value
+year,2015
+targets,"{'men': array([0.62650602, 0.12048193, 0.25301205]), 'women': array([0.55952381, 0.26190476, 0.17857143])}"
+effects,"[1.0, 1.0, 1.0]"
+intercepts,"{'men': [0.0, -1.8059711724384158, -1.281600598360106], 'women': [0.0, -1.1578948187389608, -1.071497817029415]}"
+optimization_losses,"{'men': np.float64(2.4194767077434364e-18), 'women': np.float64(3.7049026420943715e-18)}"
+fashion_awareness_mean,3.4745026686074714
+fashion_awareness_std,3.551981616711162
+fit_mean,0.23448240176341645
+fit_std,0.5676280950700846
+quality_mean,1.37863643070928
+quality_std,1.0500047977346352
