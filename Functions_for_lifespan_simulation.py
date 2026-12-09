@@ -4,8 +4,14 @@ import pandas as pd
 import re
 from scipy.optimize import minimize, brentq
 from scipy.special import expit, softmax, logsumexp
+from itertools import permutations
+from math import factorial
 import ast
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
+from matplotlib.legend_handler import HandlerTuple
+from tqdm.auto import tqdm
 
 calibration_results = Path.cwd() / "Calibration results"
 calibration_results.mkdir(exist_ok=True)
@@ -1265,7 +1271,11 @@ def calibrate_repair_model(garments, target_repair_rate):
         objective_function,
         x0=np.full(len(attributes), 0.1),
         method="L-BFGS-B",
-        bounds=[(0, 20)] * len(attributes)
+        bounds=[
+            (0, 20),
+            (0, 20),
+            (-20, 0)
+        ]
     )
 
     if not result.success:
@@ -1792,7 +1802,7 @@ def calibrate_sustainable_disposal_model(
     target_correlations = {
         "fashion_awareness_z": -0.13,
         "environmental_awareness_z": -0.10,
-        "quality_z": -0.13
+        "quality_z": -0.16
     }
 
     if id_suffix == "-in":
@@ -3175,8 +3185,55 @@ def calculate_expected_lifespan(
 
     return garments
 
+def run_country_simulation(
+    country,
+    year,
+    shared_parameters,
+    country_parameters,
+    creation_function,
+    repair_model_file,
+    disposal_reason_model_file,
+    disposal_pathway_model_file,
+    convenience_data,
+    random_number
+    ):
 
-def calculate_country_disposal_rates(
+    # 1. Create agents and garments
+    results = create_country_agents_and_garments(
+        country=country,
+        year=year,
+        shared_parameters=shared_parameters,
+        country_parameters=country_parameters,
+        creation_function=creation_function,
+        random_number=random_number
+    )
+
+    # 2. Draw disposal reasons
+    results = draw_disposal_reasons(
+        results=results,
+        model_file=disposal_reason_model_file,
+        random_number=random_number + 1
+    )
+
+    # 3. Draw repair outcomes
+    results = draw_repair(
+        results=results,
+        model_file=repair_model_file,
+        random_number=random_number + 2
+    )
+
+    # 4. Draw disposal pathways
+    results = draw_disposal_pathway(
+        results=results,
+        model_file=disposal_pathway_model_file,
+        convenience_data=convenience_data,
+        year=year,
+        random_number=random_number + 3
+    )
+
+    return results
+
+def run_country_monte_carlo(
     country,
     years,
     shared_parameters,
@@ -3187,162 +3244,237 @@ def calculate_country_disposal_rates(
     disposal_pathway_model_file,
     convenience_data,
     garment_quality_distribution,
-    random_number=39
+    n_simulations=100,
+    random_number=39,
+    percentile_step=1
 ):
-    """
-    Calculate annual mass-based garment disposal rates for a specific country.
 
-    Disposal rates are weighted by the average mass of each garment type.
+    disposal_results = []
+    lifespan_results = []
+    lifespan_mean_results = []
+    input_results = []
+    cohort_results = []
 
-    Returns
-    -------
-    pd.DataFrame
-        Annual mass-based disposal rates (percentages),
-        with years as the index and disposal outcomes as columns.
-    """
+    # Use sufficiently separated seeds between iterations
+    seed_stride = 100_000
 
-    disposal_columns = [
-        "repair",
-        "discard",
-        "sustainable_disposal",
-        "recycling",
-        "donation_to_charity",
-        "donation_to_friends_or_family",
-        "selling"
-    ]
+    for simulation in tqdm(
+        range(n_simulations),
+        desc=f"Monte Carlo - {country}",
+        unit="simulation"
+    ):
 
-    annual_rates = []
-
-    for i, year in enumerate(years):
-
-        # Use different random seeds for each year and model
-        seed = random_number + i * 10
-
-        # 1. Create agents and garments
-        results = create_country_agents_and_garments(
-            country=country,
-            year=year,
-            shared_parameters=shared_parameters,
-            country_parameters=country_parameters,
-            creation_function=creation_function,
-            random_number=seed
+        simulation_disposal = []
+        simulation_lifespan = []
+        simulation_lifespan_mean = []
+        simulation_inputs = []
+        simulation_cohort = pd.DataFrame(
+            np.nan,
+            index=years,
+            columns=years
         )
 
-        # 2. Draw disposal reasons
-        results = draw_disposal_reasons(
-            results=results,
-            model_file=disposal_reason_model_file,
-            random_number=seed + 1
+        for year_idx, year in enumerate(years):
+
+            # Unique seed for each simulation and year
+            seed = (
+                random_number
+                + simulation * seed_stride
+                + year_idx * 10
+            )
+
+            # ------------------------------------------
+            # 1. Run common simulation steps ONCE
+            # ------------------------------------------
+
+            results = run_country_simulation(
+                country=country,
+                year=year,
+                shared_parameters=shared_parameters,
+                country_parameters=country_parameters,
+                creation_function=creation_function,
+                repair_model_file=repair_model_file,
+                disposal_reason_model_file=disposal_reason_model_file,
+                disposal_pathway_model_file=disposal_pathway_model_file,
+                convenience_data=convenience_data,
+                random_number=seed
+            )
+
+            # ------------------------------------------
+            # 2. Retain the input variables
+            # ------------------------------------------
+
+            agents = results[0]
+            garments = results[1]
+
+            input_results_year = {
+                "year": year,
+                "agents": agents.copy(),
+                "garments": garments.copy()
+            }
+
+            simulation_inputs.append(input_results_year)
+
+            # ------------------------------------------
+            # 3. Calculate disposal rates
+            # ------------------------------------------
+
+            garments = results[1]
+
+            garments["garment_weight"] = (
+                garments["garment_type"].map(
+                    garment_quality_distribution["average_weight"]
+                ) / 1000
+            )
+
+            total_mass = garments["garment_weight"].sum()
+
+            disposal_columns = [
+                "repair",
+                "discard",
+                "sustainable_disposal",
+                "recycling",
+                "donation_to_charity",
+                "donation_to_friends_or_family",
+                "selling"
+            ]
+
+            rates = (
+                garments[disposal_columns]
+                .fillna(0)
+                .mul(garments["garment_weight"], axis=0)
+                .sum()
+                / total_mass
+            ) * 100
+
+            simulation_disposal.append(rates)
+
+            # ------------------------------------------
+            # 4. Calculate lifespan distribution
+            # ------------------------------------------
+
+            lifespan_garments = calculate_expected_lifespan(
+                garments=results[1],
+                agents=results[0]
+            )
+
+            garment_weights = (
+                lifespan_garments["garment_type"].map(
+                    garment_quality_distribution["average_weight"]
+                ) / 1000
+            )
+
+            valid = (
+                lifespan_garments["expected_lifespan"].notna()
+                & garment_weights.notna()
+                & (garment_weights > 0)
+            )
+
+            lifespans = lifespan_garments.loc[
+                valid, "expected_lifespan"
+            ].to_numpy()
+
+            weights = garment_weights[valid].to_numpy()
+
+            percentiles = np.arange(
+                0,
+                100 + percentile_step,
+                percentile_step
+            )
+
+            lifespan_percentiles = np.percentile(
+                lifespans,
+                percentiles,
+                weights=weights,
+                method="inverted_cdf"
+            )
+
+            simulation_lifespan.append(lifespan_percentiles)
+
+            mean_expected_lifespan = np.average(
+                lifespan_garments.loc[valid, "expected_lifespan"],
+                weights=weights
+            )
+
+            simulation_lifespan_mean.append(
+                mean_expected_lifespan
+            )
+
+            # ------------------------------------------
+            # 5. Calculate cohort survival
+            # ------------------------------------------
+
+            cohort_year = year
+
+            for observation_year in years:
+
+                if observation_year < cohort_year:
+                    continue
+
+                age = observation_year - cohort_year
+
+                survival = np.average(
+                    lifespans > age,
+                    weights=weights
+                ) * 100
+
+                simulation_cohort.loc[
+                    cohort_year,
+                    observation_year
+                ] = survival
+
+        # Store results for this Monte Carlo iteration
+        disposal_results.append(
+            pd.DataFrame(
+                simulation_disposal,
+                index=years
+            )
         )
 
-        # 3. Draw repair outcomes
-        results = draw_repair(
-            results=results,
-            model_file=repair_model_file,
-            random_number=seed + 2
+        lifespan_results.append(
+            pd.DataFrame(
+                simulation_lifespan,
+                index=years,
+                columns=percentiles
+            )
         )
 
-        # 4. Draw disposal outcomes and pathways
-        results = draw_disposal_pathway(
-            results=results,
-            model_file=disposal_pathway_model_file,
-            convenience_data=convenience_data,
-            year=year,
-            random_number=seed + 3
+        lifespan_mean_results.append(
+            pd.Series(
+                simulation_lifespan_mean,
+                index=years
+            )
         )
 
-        # 5. Calculate mass-based disposal rates
-        garments = results[1].copy()
+        input_results.append(simulation_inputs)
 
-        # Map average garment weight and convert grams to kg
-        garments["garment_weight"] = (
-            garments["garment_type"].map(
-                garment_quality_distribution["average_weight"]
-            ) / 1000
-        )
+        cohort_results.append(simulation_cohort)
 
-        # Calculate total garment mass
-        total_mass = garments["garment_weight"].sum()
+    return disposal_results, lifespan_results, lifespan_mean_results, input_results, cohort_results
 
-        # Calculate mass assigned to each disposal outcome
-        rates = (
-            garments[disposal_columns]
-            .fillna(0)
-            .mul(garments["garment_weight"], axis=0)
-            .sum()
-            / total_mass
-        )
+def aggregate_monte_carlo_results(results):
 
-        annual_rates.append(rates)
-
-    # 6. Create annual DataFrame
-    disposal_rates = pd.DataFrame(
-        annual_rates,
-        index=years
+    combined = pd.concat(
+        results,
+        keys=range(len(results)),
+        names=["simulation", "year"]
     )
 
-    disposal_rates.index.name = "year"
+    statistics = {
+        "mean": combined.groupby(level="year").mean(),
+        "std": combined.groupby(level="year").std(),
+        "lower_95": combined.groupby(level="year").quantile(0.05),
+        "upper_95": combined.groupby(level="year").quantile(0.95)
+    }
 
-    # Convert rates to percentages
-    disposal_rates = disposal_rates * 100
+    return statistics
 
-    return disposal_rates
-
-def plot_disposal_rates(disposal_rates, country):
-
-    years = disposal_rates.index
-
-    # --------------------------------------------------
-    # 1. Repair rate over time
-    # --------------------------------------------------
-
-    plt.figure(figsize=(9, 5))
-
-    plt.plot(
-        years,
-        disposal_rates["repair"],
-        marker="o",
-        linewidth=2,
-        label="Repair"
-    )
-
-    plt.title(f"Repair rate over time - {country}")
-    plt.xlabel("Year")
-    plt.ylabel("Rate (%)")
-    plt.xticks(years)
-    plt.grid(alpha=0.3)
-    plt.legend()
-    plt.tight_layout()
-    plt.show()
-
-
-    # --------------------------------------------------
-    # 2. Sustainable disposal vs discard
-    # --------------------------------------------------
-
-    plt.figure(figsize=(9, 5))
-
-    plt.stackplot(
-        years,
-        disposal_rates["discard"],
-        disposal_rates["sustainable_disposal"],
-        labels=["Discard", "Sustainable disposal"],
-        alpha=0.8
-    )
-
-    plt.title(f"Disposal outcomes over time - {country}")
-    plt.xlabel("Year")
-    plt.ylabel("Rate (%)")
-    plt.xticks(years)
-    plt.ylim(0, 100)
-    plt.grid(axis="y", alpha=0.3)
-    plt.legend(loc="upper left")
-    plt.tight_layout()
-    plt.show()
-
-    # --------------------------------------------------
-    # 3. Specific disposal pathways over time
-    # --------------------------------------------------
+def plot_disposal_pathway_choice_distribution(
+    disposal_rates_country_1,
+    disposal_rates_country_2,
+    country_1,
+    country_2
+):
 
     pathways = [
         "discard",
@@ -3360,379 +3492,1750 @@ def plot_disposal_rates(disposal_rates, country):
         "Selling"
     ]
 
-    plt.figure(figsize=(11, 6))
+    colors = [
+        "#514A43",  # Discard – dark charcoal brown
+        "#0072B2",  # Recycling – deep blue
+        "#E69F00",  # Donation to friends/family – amber
+        "#009E73",  # Donation to charity – teal green
+        "#CC79A7"   # Selling – muted rose
+    ]
 
-    plt.stackplot(
-        years,
-        *[disposal_rates[pathway] for pathway in pathways],
-        labels=pathway_labels,
-        alpha=0.8
+    fig, axes = plt.subplots(
+        1, 2,
+        figsize=(16, 7),
+        sharey=True
     )
 
-    plt.title(f"Disposal pathways over time - {country}")
-    plt.xlabel("Year")
-    plt.ylabel("Rate (%)")
-    plt.xticks(years)
-    plt.ylim(0, 100)
-    plt.grid(axis="y", alpha=0.3)
-    plt.legend(loc="upper left")
+    countries = [
+        (disposal_rates_country_1, country_1),
+        (disposal_rates_country_2, country_2)
+    ]
+
+    for ax, (disposal_rates, country) in zip(axes, countries):
+
+        # Clip data to 2000–2025
+        disposal_rates = disposal_rates.loc[
+            (disposal_rates.index >= 2000) &
+            (disposal_rates.index <= 2025)
+        ]
+
+        years = disposal_rates.index
+
+        ax.stackplot(
+            years,
+            *[
+                disposal_rates[pathway]
+                for pathway in pathways
+            ],
+            colors=colors,
+            alpha=0.8
+        )
+
+        ax.set_title(country, fontsize=14)
+        ax.set_xlabel("Year", fontsize=14)
+        ax.set_xlim(2000, 2025)
+        ax.set_xticks(range(2000, 2026, 5))
+        ax.set_ylim(0, 100)
+        ax.margins(x=0)
+        ax.grid(axis="y", alpha=0.3)
+        ax.tick_params(axis="both", labelsize=12, pad=6)
+
+    # Shared y-axis title
+    fig.supylabel("Rate (%)", x=0.01, y=0.55, fontsize=14)
+
+    # Shared legend underneath both plots
+    legend_handles = [
+        plt.Rectangle((0, 0), 1, 1, color=color)
+        for color in colors
+    ]
+
+    fig.legend(
+        handles=legend_handles,
+        labels=pathway_labels,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 0.05),
+        ncol=5,
+        frameon=False,
+        fontsize=14
+    )
+
+    plt.tight_layout(rect=[0, 0.13, 1, 0.94])
+    plt.show()
+
+def plot_disposal_pathway_choice_variation(
+    disposal_rates_country_1,
+    disposal_rates_country_2,
+    country_1,
+    country_2
+):
+
+    pathways = [
+        "discard",
+        "recycling",
+        "donation_to_friends_or_family",
+        "donation_to_charity",
+        "selling"
+    ]
+
+    pathway_labels = [
+        "Discard",
+        "Recycling",
+        "Donation to friends/family",
+        "Donation to charity",
+        "Selling"
+    ]
+
+    selected_years = [2000, 2005, 2010, 2015, 2020, 2025]
+
+    countries = [
+        (disposal_rates_country_1, country_1),
+        (disposal_rates_country_2, country_2)
+    ]
+
+    pathway_colors = [
+        "#514A43",  # Discard – dark charcoal brown
+        "#0072B2",  # Recycling – deep blue
+        "#E69F00",  # Donation to friends/family – amber
+        "#009E73",  # Donation to charity – teal green
+        "#CC79A7"   # Selling – muted rose
+    ]
+
+    # ------------------------------------------
+    # Figure layout
+    # ------------------------------------------
+
+    # Figure layout
+    fig = plt.figure(figsize=(22, 10))
+
+    outer_grid = fig.add_gridspec(
+        4, 1,
+        height_ratios=[1, 0.12, 1, 0.12],
+        hspace=0.38,
+        top=0.82,
+        bottom=0.08,
+        left=0.07,
+        right=0.98
+    )
+
+    # Shared legend
+    legend_handles = [
+        Patch(
+            facecolor=pathway_colors[i],
+            edgecolor="black",
+            alpha=0.85,
+            label=pathway_labels[i]
+        )
+        for i in range(len(pathways))
+    ]
+
+    fig.legend(
+        handles=legend_handles,
+        loc="lower center",
+        bbox_to_anchor=(0.52, 0.05),
+        ncol=5,
+        fontsize=16,
+        frameon=False
+    )
+
+    # Common y-axis limit
+    ymax = 100
+
+    for disposal_rates, _ in countries:
+        means = disposal_rates["mean"].loc[selected_years, pathways]
+        stds = disposal_rates["std"].loc[selected_years, pathways]
+        ymax = max(ymax, (means + stds).max().max() * 1.08)
+
+    # Country panels
+    for country_idx, (disposal_rates, country) in enumerate(countries):
+
+        plot_row = country_idx * 2
+        label_row = plot_row + 1
+
+        inner_grid = outer_grid[plot_row].subgridspec(
+            1, 6,
+            wspace=0.22
+        )
+
+        mean_data = disposal_rates["mean"]
+        std_data = disposal_rates["std"]
+
+        for year_idx, year in enumerate(selected_years):
+
+            ax = fig.add_subplot(inner_grid[0, year_idx])
+
+            means = mean_data.loc[year, pathways].values
+            stds = std_data.loc[year, pathways].values
+
+            ax.bar(
+                range(len(pathways)),
+                means,
+                yerr=stds,
+                color=pathway_colors,
+                alpha=0.85,
+                edgecolor="black",
+                linewidth=0.5,
+                capsize=4,
+                error_kw={
+                    "elinewidth": 1.2,
+                    "capthick": 1.2
+                }
+            )
+
+            ax.set_title(str(year), fontsize=12, pad=10)
+            ax.set_xticks([])
+            ax.set_ylim(0, ymax)
+            ax.grid(axis="y", alpha=0.3)
+            ax.set_axisbelow(True)
+
+            if year_idx != 0:
+                ax.tick_params(axis="y", labelleft=False)
+
+        # Country name centred below all six plots
+        country_ax = fig.add_subplot(outer_grid[label_row])
+        country_ax.axis("off")
+        country_ax.text(
+            0.5, 1.5,
+            country,
+            ha="center",
+            va="center",
+            fontsize=14,
+            transform=country_ax.transAxes
+        )
+
+    # Shared y-axis label
+    fig.supylabel("Disposal rate (%)", fontsize=14, x=0.03)
+
+    plt.show()
+
+def plot_lifespan_comparison(
+    stats_mean_lifetime_nl,
+    stats_mean_lifetime_in,
+    start_year,
+    end_year
+):
+
+    # Country colours
+    nl_color = "#D55E00"
+    in_color = "#0072B2"
+
+    # Filter Netherlands data
+    nl_mean = stats_mean_lifetime_nl["mean"].loc[start_year:end_year]
+    nl_lower = stats_mean_lifetime_nl["lower_95"].loc[start_year:end_year]
+    nl_upper = stats_mean_lifetime_nl["upper_95"].loc[start_year:end_year]
+
+    # Filter India data
+    in_mean = stats_mean_lifetime_in["mean"].loc[start_year:end_year]
+    in_lower = stats_mean_lifetime_in["lower_95"].loc[start_year:end_year]
+    in_upper = stats_mean_lifetime_in["upper_95"].loc[start_year:end_year]
+
+    fig, ax = plt.subplots(figsize=(10, 6))
+
+    # Netherlands
+    ax.plot(
+        nl_mean.index,
+        nl_mean,
+        color=nl_color,
+        linewidth=2.5
+    )
+
+    ax.fill_between(
+        nl_mean.index,
+        nl_lower,
+        nl_upper,
+        color=nl_color,
+        alpha=0.15
+    )
+
+    # India
+    ax.plot(
+        in_mean.index,
+        in_mean,
+        color=in_color,
+        linewidth=2.5
+    )
+
+    ax.fill_between(
+        in_mean.index,
+        in_lower,
+        in_upper,
+        color=in_color,
+        alpha=0.15
+    )
+
+    # Custom legend handles: shaded box + mean line
+    nl_legend = (
+        Patch(facecolor=nl_color, alpha=0.15, edgecolor="none"),
+        Line2D([0], [0], color=nl_color, linewidth=2.5)
+    )
+
+    in_legend = (
+        Patch(facecolor=in_color, alpha=0.15, edgecolor="none"),
+        Line2D([0], [0], color=in_color, linewidth=2.5)
+    )
+
+    ax.legend(
+        [nl_legend, in_legend],
+        ["The Netherlands", "India"],
+        loc="lower center",
+        bbox_to_anchor=(0.5, -0.25),
+        handler_map={tuple: HandlerTuple(ndivide=1)},
+        fontsize=12,
+        frameon=False,
+        handlelength=3,
+        handleheight=2,
+        ncol=2
+    )
+
+    ax.set_xlabel("Year", fontsize=14, labelpad=6)
+    ax.set_ylabel("Average expected lifespan (years)", fontsize=14, labelpad=6)
+
+    ax.set_xlim(start_year, end_year)
+    ax.set_xticks(range(start_year, end_year + 1, 5))
+
+    ax.tick_params(axis="both", labelsize=12, pad=6)
+    ax.margins(x=0)
+
+    ax.grid(alpha=0.3)
+
     plt.tight_layout()
     plt.show()
 
-
-def calculate_country_lifespan_distribution(
-    country,
-    years,
-    shared_parameters,
-    country_parameters,
-    creation_function,
-    repair_model_file,
-    disposal_reason_model_file,
-    garment_quality_distribution,
-    random_number=39,
-    percentile_step=1
+def compare_lifespan_distributions(
+    netherlands_results,
+    india_results,
+    selected_years=[2000, 2005, 2010, 2015, 2020, 2025]
 ):
-    """
-    Calculate the annual mass-weighted distribution of expected garment
-    lifespans for a specific country.
 
-    For each year:
-    1. Create agents and garments.
-    2. Draw disposal reasons.
-    3. Draw repair outcomes.
-    4. Calculate the expected lifespan of each garment.
-    5. Calculate mass-weighted lifespan percentiles.
+    # Country colours
+    nl_color = "#D55E00"
+    in_color = "#0072B2"
 
-    Returns
-    -------
-    pd.DataFrame
-        Annual mass-weighted lifespan distributions, with years as the
-        index and percentiles as columns.
-    """
-
-    percentiles = np.arange(
-        0,
-        100 + percentile_step,
-        percentile_step
-    )
-
-    annual_distributions = []
-
-    for i, year in enumerate(years):
-
-        seed = random_number + i * 10
-
-        # 1. Create agents and garments
-        results = create_country_agents_and_garments(
-            country=country,
-            year=year,
-            shared_parameters=shared_parameters,
-            country_parameters=country_parameters,
-            creation_function=creation_function,
-            random_number=seed
-        )
-
-        # 2. Draw disposal reasons
-        results = draw_disposal_reasons(
-            results=results,
-            model_file=disposal_reason_model_file,
-            random_number=seed + 1
-        )
-
-        # 3. Draw repair outcomes
-        results = draw_repair(
-            results=results,
-            model_file=repair_model_file,
-            random_number=seed + 2
-        )
-
-        # 4. Calculate expected lifespan
-        garments = calculate_expected_lifespan(
-            garments=results[1],
-            agents=results[0]
-        )
-
-        # 5. Map average garment weight (convert grams to kg)
-        garment_weights = (
-            garments["garment_type"].map(
-                garment_quality_distribution["average_weight"]
-            ) / 1000
-        )
-
-        # Keep only observations with valid lifespan and weight
-        valid = (
-            garments["expected_lifespan"].notna()
-            & garment_weights.notna()
-            & (garment_weights > 0)
-        )
-
-        lifespans = garments.loc[
-            valid, "expected_lifespan"
-        ].to_numpy()
-
-        weights = garment_weights[valid].to_numpy()
-
-        # 6. Calculate mass-weighted lifespan percentiles
-        lifespan_percentiles = np.percentile(
-            lifespans,
-            percentiles,
-            weights=weights,
-            method="inverted_cdf"
-        )
-
-        annual_distributions.append(lifespan_percentiles)
-
-    # 7. Create DataFrame
-    lifespan_distribution = pd.DataFrame(
-        annual_distributions,
-        index=years,
-        columns=percentiles
-    )
-
-    lifespan_distribution.index.name = "year"
-
-    return lifespan_distribution
-
-def plot_lifespan_results(lifespan_distribution, country):
-
-    years = lifespan_distribution.index
-    percentiles = lifespan_distribution.columns.astype(float)
+    percentiles = netherlands_results["mean"].columns.astype(float)
 
     # --------------------------------------------------
-    # 1. Cumulative distribution curves
+    # 1. Create subplots
     # --------------------------------------------------
 
-    plt.figure(figsize=(10, 6))
-
-    colors = plt.cm.Blues(
-        np.linspace(0.3, 0.9, len(years))
+    fig, axes = plt.subplots(
+        3, 2,
+        figsize=(10, 16),
+        sharex=True,
+        sharey=True
     )
 
-    for year, color in zip(years, colors):
+    axes = axes.flatten()
 
-        plt.plot(
-            lifespan_distribution.loc[year].values,
+    # --------------------------------------------------
+    # 2. Plot each year
+    # --------------------------------------------------
+
+    for ax, year in zip(axes, selected_years):
+
+        # Netherlands
+        nl_mean = netherlands_results["mean"].loc[year].values
+        nl_p5 = netherlands_results["lower_95"].loc[year].values
+        nl_p95 = netherlands_results["upper_95"].loc[year].values
+
+        # India
+        india_mean = india_results["mean"].loc[year].values
+        india_p5 = india_results["lower_95"].loc[year].values
+        india_p95 = india_results["upper_95"].loc[year].values
+
+        # Netherlands
+        ax.fill_betweenx(
             percentiles,
-            color=color,
-            label=str(year),
+            nl_p5,
+            nl_p95,
+            color=nl_color,
+            alpha=0.15
+        )
+
+        ax.plot(
+            nl_mean,
+            percentiles,
+            color=nl_color,
             linewidth=2.5
         )
 
-    plt.title(f"Expected garment lifespan distribution - {country}")
-    plt.xlabel("Expected lifespan (years)")
-    plt.ylabel("Cumulative percentage (%)")
-    plt.xlim(left=0)
-    plt.ylim(0, 100)
-    plt.grid(alpha=0.3)
-    plt.legend(title="Year")
-    plt.tight_layout()
-    plt.show()
+        # India
+        ax.fill_betweenx(
+            percentiles,
+            india_p5,
+            india_p95,
+            color=in_color,
+            alpha=0.15
+        )
+
+        ax.plot(
+            india_mean,
+            percentiles,
+            color=in_color,
+            linewidth=2.5
+        )
+
+        # Formatting
+        ax.set_title(str(year), fontsize=13)
+        ax.set_xlim(left=0)
+        ax.set_ylim(0, 100)
+
+        ax.tick_params(axis="both", labelsize=11, pad=6)
+        ax.grid(alpha=0.3)
+
+    # Shared axis labels
+    fig.supxlabel("Expected lifespan (years)", fontsize=14, y=0.09)
+    fig.supylabel("Cumulative percentage (%)", fontsize=14, x=0.025)
 
     # --------------------------------------------------
-    # 2. Average and median lifespan over time
+    # 3. Custom shared legend
     # --------------------------------------------------
 
-    average_lifespan = lifespan_distribution.apply(
-        lambda row: np.trapezoid(
-            row.values,
-            percentiles / 100
+    nl_legend = (
+        Patch(
+            facecolor=nl_color,
+            alpha=0.15,
+            edgecolor="none"
         ),
-        axis=1
+        Line2D(
+            [0], [0],
+            color=nl_color,
+            linewidth=2.5
+        )
     )
 
-    median_lifespan = lifespan_distribution[50.0]
-
-    plt.figure(figsize=(10, 6))
-
-    plt.plot(
-        years,
-        average_lifespan,
-        marker="o",
-        linewidth=2,
-        label="Average lifespan"
+    in_legend = (
+        Patch(
+            facecolor=in_color,
+            alpha=0.15,
+            edgecolor="none"
+        ),
+        Line2D(
+            [0], [0],
+            color=in_color,
+            linewidth=2.5
+        )
     )
 
-    plt.plot(
-        years,
-        median_lifespan,
-        marker="o",
-        linewidth=2,
-        label="Median lifespan"
+    fig.legend(
+        [nl_legend, in_legend],
+        ["The Netherlands", "India"],
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.08),
+        handler_map={tuple: HandlerTuple(ndivide=1)},
+        fontsize=14,
+        frameon=False,
+        handlelength=3,
+        handleheight=2,
+        ncol=2
     )
 
-    plt.title(f"Average and median garment lifespan - {country}")
-    plt.xlabel("Year")
-    plt.ylabel("Expected lifespan (years)")
-    plt.xticks(years)
-    plt.grid(alpha=0.3)
-    plt.legend()
-    plt.tight_layout()
+    plt.tight_layout(rect=[0, 0.08, 1, 0.95])
     plt.show()
 
-def compare_lifespan_results(
-    netherlands_distribution,
-    india_distribution
+def calculate_lifespan_shape_metrics(lifespan_results):
+
+    records = []
+
+    for simulation, df in enumerate(lifespan_results):
+
+        percentiles = df.columns.astype(float)
+
+        for year, row in df.iterrows():
+
+            # Extract relevant quantiles
+            p025, p25, p50, p75, p975 = np.interp(
+                [2.5, 25, 50, 75, 97.5],
+                percentiles,
+                row.values
+            )
+
+            # Bowley's coefficient of skewness
+            skewness = (
+                p75 + p25 - 2 * p50
+            ) / (p75 - p25) if p75 > p25 else np.nan
+
+            # Quantile-based tail weight
+            tail_weight = (
+                (p975 - p025) / (p75 - p25)
+            ) if p75 > p25 else np.nan
+
+            records.append({
+                "simulation": simulation,
+                "year": year,
+                "skewness": skewness,
+                "tail_weight": tail_weight
+            })
+
+    return pd.DataFrame(records)
+
+def plot_lifespan_shape_metrics(
+    netherlands_shape,
+    india_shape
 ):
 
-    # --------------------------------------------------
-    # 1. Cumulative distribution curves (every 5 years)
-    # --------------------------------------------------
+    nl_color = "#D55E00"
+    india_color = "#0072B2"
 
-    plt.figure(figsize=(11, 6))
+    # Aggregate Monte Carlo simulations
+    def aggregate_shape(df):
 
-    nl_years = netherlands_distribution.index
-    india_years = india_distribution.index
+        return (
+            df.groupby("year")
+            .agg(
+                skewness_mean=("skewness", "mean"),
+                skewness_p5=("skewness",
+                             lambda x: x.quantile(0.05)),
+                skewness_p95=("skewness",
+                              lambda x: x.quantile(0.95)),
 
-    percentiles = netherlands_distribution.columns.astype(float)
-
-    # Select every fifth year
-    nl_selected_years = nl_years[::5]
-    india_selected_years = india_years[::5]
-
-    # Blue shades for the Netherlands
-    blues = plt.cm.Blues(
-        np.linspace(0.3, 0.9, len(nl_selected_years))
-    )
-
-    # Red shades for India
-    reds = plt.cm.Reds(
-        np.linspace(0.3, 0.9, len(india_selected_years))
-    )
-
-    # Netherlands
-    for year, color in zip(nl_selected_years, blues):
-
-        plt.plot(
-            netherlands_distribution.loc[year].values,
-            percentiles,
-            color=color,
-            linewidth=2.5,
-            label=f"Netherlands {year}"
+                tail_mean=("tail_weight", "mean"),
+                tail_p5=("tail_weight",
+                         lambda x: x.quantile(0.05)),
+                tail_p95=("tail_weight",
+                          lambda x: x.quantile(0.95))
+            )
         )
 
-    # India
-    for year, color in zip(india_selected_years, reds):
+    # Keep data only up to and including 2025
+    netherlands_shape = netherlands_shape[
+        netherlands_shape["year"] <= 2025
+    ].copy()
 
-        plt.plot(
-            india_distribution.loc[year].values,
-            percentiles,
-            color=color,
-            linewidth=2.5,
-            label=f"India {year}"
-        )
+    india_shape = india_shape[
+        india_shape["year"] <= 2025
+    ].copy()
 
-    plt.title("Expected garment lifespan distribution")
-    plt.xlabel("Expected lifespan (years)")
-    plt.ylabel("Cumulative percentage (%)")
-    plt.xlim(left=0)
-    plt.ylim(0, 100)
-    plt.grid(alpha=0.3)
-    plt.legend(title="Country and year")
-    plt.tight_layout()
+    nl = aggregate_shape(netherlands_shape)
+    india = aggregate_shape(india_shape)
+
+    # Create figure
+    fig, axes = plt.subplots(
+        2, 1,
+        figsize=(10, 9),
+        sharex=True
+    )
+
+    # ------------------------------------------
+    # 1. Bowley skewness
+    # ------------------------------------------
+
+    ax = axes[0]
+
+    ax.fill_between(
+        nl.index,
+        nl["skewness_p5"],
+        nl["skewness_p95"],
+        color=nl_color,
+        alpha=0.15
+    )
+
+    ax.plot(
+        nl.index,
+        nl["skewness_mean"],
+        color=nl_color,
+        linewidth=2.5
+    )
+
+    ax.fill_between(
+        india.index,
+        india["skewness_p5"],
+        india["skewness_p95"],
+        color=india_color,
+        alpha=0.15
+    )
+
+    ax.plot(
+        india.index,
+        india["skewness_mean"],
+        color=india_color,
+        linewidth=2.5
+    )
+
+    ax.axhline(0, color="black", linewidth=0.8, linestyle="--")
+
+    ax.set_ylabel("Bowley skewness", fontsize=14, labelpad=8)
+    ax.tick_params(axis="both", labelsize=12, pad=6)
+    ax.grid(alpha=0.3)
+    ax.margins(x=0)
+
+    # ------------------------------------------
+    # 2. Quantile-based tail weight
+    # ------------------------------------------
+
+    ax = axes[1]
+
+    ax.fill_between(
+        nl.index,
+        nl["tail_p5"],
+        nl["tail_p95"],
+        color=nl_color,
+        alpha=0.15
+    )
+
+    ax.plot(
+        nl.index,
+        nl["tail_mean"],
+        color=nl_color,
+        linewidth=2.5
+    )
+
+    ax.fill_between(
+        india.index,
+        india["tail_p5"],
+        india["tail_p95"],
+        color=india_color,
+        alpha=0.15
+    )
+
+    ax.plot(
+        india.index,
+        india["tail_mean"],
+        color=india_color,
+        linewidth=2.5
+    )
+
+    ax.set_ylabel("Crow-Siddiqui kurtosis", fontsize=14, labelpad=20)
+    ax.set_xlabel("Year", fontsize=14, labelpad=8)
+    ax.tick_params(axis="both", labelsize=12, pad=6)
+    ax.grid(alpha=0.3)
+    ax.margins(x=0)
+
+    # ------------------------------------------
+    # Shared custom legend
+    # ------------------------------------------
+
+    nl_legend = (
+        Patch(facecolor=nl_color, alpha=0.15, edgecolor="none"),
+        Line2D([0], [0], color=nl_color, linewidth=2.5)
+    )
+
+    india_legend = (
+        Patch(facecolor=india_color, alpha=0.15, edgecolor="none"),
+        Line2D([0], [0], color=india_color, linewidth=2.5)
+    )
+
+    fig.legend(
+        [nl_legend, india_legend],
+        ["The Netherlands", "India"],
+        loc="upper center",
+        bbox_to_anchor=(0.52, 0.1),
+        handler_map={tuple: HandlerTuple(ndivide=1)},
+        fontsize=12,
+        frameon=False,
+        handlelength=3,
+        handleheight=2,
+        ncol=2
+    )
+
+    plt.tight_layout(rect=[0, 0.08, 1, 1])
     plt.show()
 
-    # --------------------------------------------------
-    # 2. Average and median lifespan over time
-    # --------------------------------------------------
+colors_16 = [
+    "#1f77b4",  # 1. Blue
+    "#e6ab02",  # 2. Golden yellow
+    "#4d4d4d",  # 3. Dark gray
+    "#9467bd",  # 4. Purple
+    "#fdb863",  # 5. Light amber
+    "#17becf",  # 6. Cyan
+    "#7f7f7f",  # 7. Medium gray
+    "#d62728",  # 8. Red
+    "#050404",  # 9. Brown
+    "#2ca02c",  # 10. Green
+    "#a6cee3",  # 11. Light blue
+    "#a6761d",  # 12. Mustard
+    "#e377c2",  # 13. Pink
+    "#5ab4ac",  # 14. Muted turquoise
+    "#ff7f0e",   # 15. Orange
+    "#bcbd22",  # 16. Olive yellow
+]
 
-    percentiles_nl = netherlands_distribution.columns.astype(float)
-    percentiles_india = india_distribution.columns.astype(float)
+def calculate_disposal_probabilities(input_results, disposal_reason_file):
 
-    # Calculate average lifespan
-    nl_average = netherlands_distribution.apply(
-        lambda row: np.trapezoid(
-            row.values,
-            percentiles_nl / 100
-        ),
-        axis=1
+    yearly_results = []
+
+    for simulation_idx, simulation in enumerate(input_results):
+
+        for result in simulation:
+
+            year = result["year"]
+            agents = result["agents"]
+            garments = result["garments"].copy()
+
+            owner_gender = agents.set_index("id")["gender"]
+            fashion_awareness = agents.set_index("id")[
+                "fashion_awareness"
+            ]
+
+            garments["gender"] = garments["owner_id"].map(owner_gender)
+            garments["fashion_awareness"] = garments[
+                "owner_id"
+            ].map(fashion_awareness)
+
+            saved = pd.read_csv(calibration_results / disposal_reason_file)
+
+            parameters = dict(zip(saved["parameter"], saved["value"]))
+
+            effects = np.array(
+                ast.literal_eval(parameters["effects"])
+            )
+
+            intercepts = ast.literal_eval(
+                parameters["intercepts"]
+            )
+
+            for col in ["fashion_awareness", "fit", "quality"]:
+                mean = float(parameters[col + "_mean"])
+                std = float(parameters[col + "_std"])
+
+                garments[col + "_z"] = (
+                    garments[col] - mean
+                ) / std
+
+            F = garments["fashion_awareness_z"].to_numpy()
+            P = garments["fit_z"].to_numpy()
+            Q = garments["quality_z"].to_numpy()
+
+            probabilities = np.zeros((len(garments), 3))
+
+            for gender, gender_intercepts in intercepts.items():
+
+                mask = garments["gender"].to_numpy() == gender
+
+                probabilities[mask] = (
+                    predict_disposal_reason_probabilities(
+                        np.array(gender_intercepts),
+                        effects,
+                        F[mask],
+                        P[mask],
+                        Q[mask]
+                    )
+                )
+
+            yearly_results.append({
+                "simulation": simulation_idx,
+                "year": year,
+                "quality": probabilities[:, 0].mean(),
+                "fit": probabilities[:, 1].mean(),
+                "fashion": probabilities[:, 2].mean()
+            })
+
+    return pd.DataFrame(yearly_results)
+
+def plot_disposal_reason_comparison(
+    disposal_reason_stats_nl,
+    disposal_reason_stats_in,
+    end_year=2025
+):
+    country_data = {
+        "Netherlands": disposal_reason_stats_nl["mean"],
+        "India": disposal_reason_stats_in["mean"]
+    }
+
+    # Assign colours by disposal reason
+    reason_colors = {
+        "fashion": colors_16[3],
+        "quality": colors_16[10],
+        "fit": colors_16[11]
+    }
+
+    fig, axes = plt.subplots(
+        1, 2,
+        figsize=(15, 6),
+        sharey=True
     )
 
-    india_average = india_distribution.apply(
-        lambda row: np.trapezoid(
-            row.values,
-            percentiles_india / 100
-        ),
-        axis=1
+    for ax, (country, mean) in zip(axes, country_data.items()):
+
+        mean = mean.loc[mean.index <= end_year]
+
+        colors = [
+            next(
+                (color for reason, color in reason_colors.items()
+                 if reason in col.lower()),
+                "#7f7f7f"
+            )
+            for col in mean.columns
+        ]
+
+        mean.plot(
+            kind="area",
+            stacked=True,
+            ax=ax,
+            alpha=0.8,
+            color=colors,
+            legend=False
+        )
+
+        ax.set_title(country)
+        ax.set_xlabel("Year",fontsize=12)
+        ax.set_ylim(0, 1)
+        ax.margins(0)
+
+    axes[0].set_ylabel("Share of disposal probability", fontsize=12, x=-1)
+
+    # Shared legend underneath both plots
+    legend_handles = [
+        plt.Rectangle((0, 0), 1, 1, color=color)
+        for color in [
+            next(
+                (c for reason, c in reason_colors.items()
+                 if reason in col.lower()),
+                "#7f7f7f"
+            )
+            for col in country_data["Netherlands"].columns
+        ]
+    ]
+
+    legend_labels = [
+        col.replace("_", " ").title()
+        for col in country_data["Netherlands"].columns
+    ]
+
+    fig.legend(
+        legend_handles,
+        legend_labels,
+        loc="lower center",
+        bbox_to_anchor=(0.52, 0.05),
+        ncol=len(legend_labels),
+        frameon=False,
+        fontsize=12
     )
 
-    # Calculate median lifespan
-    nl_median = netherlands_distribution[50.0]
-    india_median = india_distribution[50.0]
+    plt.tight_layout(rect=[0, 0.12, 1, 0.95])
+    plt.show()
 
-    # Calculate linear trends for average lifespan
-    nl_trend = np.poly1d(
-        np.polyfit(nl_years.astype(float), nl_average, 1)
+def calculate_repair_shapley(
+    input_results,
+    model_file
+):
+
+    saved = pd.read_csv(calibration_results / model_file)
+    parameters = dict(zip(saved["parameter"], saved["value"]))
+
+    alpha = float(parameters["intercept"])
+    beta = np.array(
+        ast.literal_eval(parameters["coefficients"])
     )
 
-    india_trend = np.poly1d(
-        np.polyfit(india_years.astype(float), india_average, 1)
+    attributes = ["repair_skills", "quality", "fit"]
+    yearly_results = []
+
+    for simulation_idx, simulation in enumerate(input_results):
+
+        for result in simulation:
+
+            year = result["year"]
+            garments = result["garments"].copy()
+
+            X = np.column_stack([
+                (
+                    garments[col].to_numpy()
+                    - float(parameters[col + "_mean"])
+                ) / float(parameters[col + "_std"])
+                for col in attributes
+            ])
+
+            eligible = (
+                garments["garment_type"].to_numpy()
+                != "Underwear briefs/boxers and socks"
+            )
+
+            def predict(subset):
+                score = (
+                    alpha + X[:, subset] @ beta[list(subset)]
+                    if len(subset)
+                    else np.full(len(X), alpha)
+                )
+
+                probabilities = expit(score)
+                probabilities[~eligible] = 0
+
+                return probabilities
+
+            baseline = predict([])
+
+            shapley = np.zeros((len(garments), 3))
+
+            for permutation in permutations(range(3)):
+
+                subset = []
+                previous = baseline
+
+                for j in permutation:
+                    subset.append(j)
+                    current = predict(subset)
+
+                    shapley[:, j] += current - previous
+                    previous = current
+
+            shapley /= 6
+
+            predicted = predict([0, 1, 2])
+
+            yearly_results.append({
+                "simulation": simulation_idx,
+                "year": year,
+                "baseline": baseline.mean(),
+                "repair_skills": shapley[:, 0].mean(),
+                "quality": shapley[:, 1].mean(),
+                "fit": shapley[:, 2].mean(),
+                "repair_probability": predicted.mean()
+            })
+
+    return pd.DataFrame(yearly_results)
+
+def plot_repair_shapley_comparison(
+    shapley_statistics_nl,
+    shapley_statistics_in,
+    end_year=2025
+):
+    columns = [
+        "repair_skills",
+        "quality",
+        "fit"
+    ]
+
+    colors = {
+        "repair_skills": colors_16[4],
+        "quality": colors_16[10],
+        "fit": colors_16[11]
+    }
+
+    country_data = {
+        "Netherlands": shapley_statistics_nl["mean"] * 100,
+        "India": shapley_statistics_in["mean"] * 100
+    }
+
+    fig, axes = plt.subplots(
+        1, 2,
+        figsize=(15, 6),
+        sharey=True
     )
 
-    plt.figure(figsize=(10, 6))
+    for ax, (country, mean) in zip(axes, country_data.items()):
 
-    # Netherlands
-    plt.plot(
-        nl_years,
-        nl_average,
-        color="blue",
-        marker="o",
-        linewidth=2.5,
-        label="Netherlands - Average"
+        mean = mean.loc[mean.index <= end_year]
+
+        positive_cumulative = pd.Series(0.0, index=mean.index)
+        negative_cumulative = pd.Series(0.0, index=mean.index)
+
+        for col in columns:
+            values = mean[col]
+
+            positive = values.clip(lower=0)
+            negative = values.clip(upper=0)
+
+            color = colors[col]
+
+            pos_next = positive_cumulative + positive
+            neg_next = negative_cumulative + negative
+
+            ax.fill_between(
+                mean.index,
+                positive_cumulative,
+                pos_next,
+                where=values > 0,
+                color=color,
+                label=col.replace("_", " ").title(),
+                interpolate=True
+            )
+
+            ax.fill_between(
+                mean.index,
+                negative_cumulative,
+                neg_next,
+                where=values < 0,
+                color=color,
+                interpolate=True
+            )
+
+            positive_cumulative = pos_next
+            negative_cumulative = neg_next
+
+        ax.axhline(0, color="black", linewidth=0.8)
+        ax.set_title(country)
+        ax.set_xlabel("Year", fontsize=12)
+        ax.margins(x=0)
+
+    axes[0].set_ylabel("Net Shapley contribution (percentage points)", fontsize=12)
+
+    # Shared legend underneath both plots
+    legend_handles = [
+        plt.Rectangle((0, 0), 1, 1, color=colors[col])
+        for col in columns
+    ]
+
+    legend_labels = [
+        col.replace("_", " ").title()
+        for col in columns
+    ]
+
+    fig.legend(
+        legend_handles,
+        legend_labels,
+        loc="lower center",
+        bbox_to_anchor=(0.52, 0.02),
+        ncol=3,
+        frameon=False,
+        fontsize=12
     )
 
-    plt.plot(
-        nl_years,
-        nl_median,
-        color="blue",
-        marker="o",
-        linewidth=2.5,
-        linestyle="--",
-        label="Netherlands - Median"
+    plt.tight_layout(rect=[0, 0.12, 1, 1])
+    plt.show()
+
+def calculate_shapley_values(value_function, n_players):
+    """
+    Exact Shapley values based on all possible predictor coalitions.
+    value_function returns a scalar or numpy array.
+    """
+    values = {}
+
+    for mask in range(2 ** n_players):
+        subset = tuple(
+            i for i in range(n_players)
+            if mask & (1 << i)
+        )
+        values[subset] = np.asarray(
+            value_function(subset), dtype=float
+        )
+
+    baseline = values[()]
+
+    shapley = np.zeros((n_players,) + baseline.shape)
+
+    for i in range(n_players):
+        for mask in range(2 ** n_players):
+            if mask & (1 << i):
+                continue
+
+            subset = tuple(
+                j for j in range(n_players)
+                if mask & (1 << j)
+            )
+
+            weight = (
+                factorial(len(subset))
+                * factorial(n_players - len(subset) - 1)
+                / factorial(n_players)
+            )
+
+            expanded = tuple(sorted(subset + (i,)))
+
+            shapley[i] += weight * (
+                values[expanded] - values[subset]
+            )
+
+    return baseline, shapley
+
+def calculate_disposal_shapley(
+    input_results,
+    id_suffix,
+    disposal_calibration_file,
+    convenience_data
+):
+    sustainable_results = []
+    pathway_results = []
+
+    pathway_names = [
+        "recycling",
+        "donation_to_charity",
+        "donation_to_friends_or_family",
+        "selling"
+    ]
+
+    # Cache annual calibration files
+    model_cache = {}
+
+    for simulation_idx, simulation in enumerate(input_results):
+
+        for result in simulation:
+
+            year = result["year"]
+            garments = result["garments"].copy()
+
+            # ------------------------------------------
+            # Load annual calibration parameters
+            # ------------------------------------------
+
+            if year not in model_cache:
+
+                saved = pd.read_csv(
+                    calibration_results / disposal_calibration_file
+                )
+
+                def get_parameters(model):
+                    subset = saved[saved["model"] == model]
+                    return dict(zip(
+                        subset["parameter"],
+                        subset["value"]
+                    ))
+
+                model_cache[year] = {
+                    "sustainable": get_parameters(
+                        "sustainable_disposal"
+                    ),
+                    "pathways": get_parameters(
+                        "disposal_pathways"
+                    )
+                }
+
+            sustainable = model_cache[year]["sustainable"]
+            pathways = model_cache[year]["pathways"]
+
+            # ==========================================
+            # A. SUSTAINABLE DISPOSAL PROBABILITY
+            # ==========================================
+
+            attributes = [
+                "fashion_awareness",
+                "environmental_awareness",
+                "quality"
+            ]
+
+            if id_suffix == "-in":
+                attributes += ["income", "education"]
+
+            beta = np.array(
+                ast.literal_eval(sustainable["coefficients"]),
+                dtype=float
+            )
+
+            alpha = float(sustainable["intercept"])
+
+            X = np.column_stack([
+                (
+                    garments[col].to_numpy()
+                    - float(sustainable[col + "_mean"])
+                ) / float(sustainable[col + "_std"])
+                for col in attributes
+            ])
+
+            continuous_effects = X * beta
+
+            # Price effect
+            price = garments["price"].to_numpy()
+
+            price_q25 = float(sustainable["price_q25"])
+            price_q75 = float(sustainable["price_q75"])
+
+            price_score = np.clip(
+                (price - price_q25) / (price_q75 - price_q25),
+                0, 1
+            )
+
+            price_effect = np.log(1.36) * (1 - price_score)
+
+            # Underwear/socks effect
+            underwear_effect = (
+                garments["garment_type"].to_numpy()
+                == "Underwear briefs/boxers and socks"
+            ) * np.log(3.34)
+
+            # Annual convenience adjustment
+            reference_recovery = float(
+                sustainable["reference_recovery_rate"]
+            )
+
+            current_recovery = float(
+                convenience_data.loc[year, "recovery rate"]
+            )
+
+            convenience_change = (
+                current_recovery - reference_recovery
+            ) / reference_recovery
+
+            convenience_adjustment = (
+                0.371 * convenience_change
+            )
+
+            # Players in the sustainable disposal model
+            player_names = (
+                attributes
+                + ["price", "underwear", "convenience"]
+            )
+
+            def sustainable_value(subset):
+
+                score = np.full(len(garments), alpha)
+
+                for i in range(len(attributes)):
+                    if i in subset:
+                        score += continuous_effects[:, i]
+
+                if len(attributes) in subset:
+                    score += price_effect
+
+                if len(attributes) + 1 in subset:
+                    score += underwear_effect
+
+                discard_probability = expit(score)
+
+                adjustment = (
+                    convenience_adjustment
+                    if len(attributes) + 2 in subset
+                    else 0
+                )
+
+                discard_probability *= (1 - adjustment)
+
+                discard_probability = np.clip(
+                    discard_probability, 0, 1
+                )
+
+                return np.array([
+                    np.mean(1 - discard_probability)
+                ])
+
+            baseline, contributions = calculate_shapley_values(
+                sustainable_value,
+                len(player_names)
+            )
+
+            predicted_sustainable = sustainable_value(
+                tuple(range(len(player_names)))
+            )[0]
+
+            row = {
+                "simulation": simulation_idx,
+                "year": year,
+                "baseline": baseline[0]
+            }
+
+            for i, name in enumerate(player_names):
+                row[name] = contributions[i, 0]
+
+            row["sustainable_disposal_probability"] = (
+                predicted_sustainable
+            )
+
+            sustainable_results.append(row)
+
+            # ==========================================
+            # B. DISPOSAL PATHWAY SELECTION
+            # ==========================================
+
+            pathway_attributes = [
+                "fashion_awareness",
+                "charity_concern"
+            ]
+
+            pathway_X = np.column_stack([
+                (
+                    garments[col].to_numpy()
+                    - float(pathways[col + "_mean"])
+                ) / float(pathways[col + "_std"])
+                for col in pathway_attributes
+            ])
+
+            coefficients = np.array(
+                ast.literal_eval(pathways["coefficients"]),
+                dtype=float
+            )
+
+            intercepts = np.array(
+                ast.literal_eval(pathways["intercepts"]),
+                dtype=float
+            )
+
+            pathway_effects = pathway_X @ coefficients.T
+
+            def pathway_value(subset):
+                logits = np.tile(intercepts, (len(garments), 1))
+
+                for i in subset:
+                    logits += (
+                        pathway_X[:, i, None]
+                        * coefficients[:, i][None, :]
+                    )
+
+                return softmax(logits, axis=1).mean(axis=0)
+
+            baseline, contributions = calculate_shapley_values(
+                pathway_value, 2
+            )
+
+            predicted_pathways = pathway_value((0, 1))
+
+            for k, pathway in enumerate(pathway_names):
+
+                pathway_results.append({
+                    "simulation": simulation_idx,
+                    "year": year,
+                    "pathway": pathway,
+                    "baseline": baseline[k],
+                    "fashion_awareness": contributions[0, k],
+                    "charity_concern": contributions[1, k],
+                    "pathway_probability": predicted_pathways[k]
+                })
+
+    return (
+        pd.DataFrame(sustainable_results),
+        pd.DataFrame(pathway_results)
     )
 
-    # India
-    plt.plot(
-        india_years,
-        india_average,
-        color="red",
-        marker="o",
-        linewidth=2.5,
-        label="India - Average"
+def calculate_net_average_contributions(
+    sustainable_shapley,
+    pathway_shapley
+):
+    # Sustainable disposal: average signed contributions across simulations
+    sustainable_mean = (
+        sustainable_shapley
+        .groupby("year")
+        .mean(numeric_only=True)
+        .reset_index()
     )
 
-    plt.plot(
-        india_years,
-        india_median,
-        color="red",
-        marker="o",
-        linewidth=2.5,
-        linestyle="--",
-        label="India - Median"
+    # Pathway selection: average signed contributions across simulations
+    pathway_mean = (
+        pathway_shapley
+        .groupby(["year", "pathway"])
+        .mean(numeric_only=True)
+        .reset_index()
     )
 
-    # Plot trend lines for average lifespan
-    plt.plot(
-        nl_years,
-        nl_trend(nl_years.astype(float)),
-        color="blue",
-        linestyle=":",
-        linewidth=2.5,
-        label="Netherlands average trend"
+    return sustainable_mean, pathway_mean
+
+def plot_sustainable_disposal_comparison(
+    sustainable_mean_nl,
+    sustainable_mean_in,
+    end_year=2025
+):
+    columns = [
+        "fashion_awareness",
+        "environmental_awareness",
+        "quality",
+        "price",
+        "underwear",
+        "convenience",
+        "education",
+        "income"
+    ]
+
+    colors = {
+        "fashion_awareness": colors_16[3],      
+        "environmental_awareness": colors_16[12],
+        "quality": colors_16[10],
+        "price": colors_16[7],
+        "underwear": colors_16[13],
+        "convenience": colors_16[14],
+        "education": colors_16[15],
+        "income": colors_16[2]
+    }
+
+    country_data = {
+        "Netherlands": sustainable_mean_nl,
+        "India": sustainable_mean_in
+    }
+
+    fig, axes = plt.subplots(
+        1, 2,
+        figsize=(15, 7),
+        sharey=True
     )
 
-    plt.plot(
-        india_years,
-        india_trend(india_years.astype(float)),
-        color="red",
-        linestyle=":",
-        linewidth=2.5,
-        label="India average trend"
+    for ax, (country, data) in zip(axes, country_data.items()):
+
+        mean = (
+            data.groupby("year")
+            .mean(numeric_only=True) * 100
+        )
+
+        mean = mean.loc[mean.index <= end_year]
+
+        country_columns = [
+            col for col in columns if col in mean.columns
+        ]
+
+        positive_cumulative = pd.Series(0.0, index=mean.index)
+        negative_cumulative = pd.Series(0.0, index=mean.index)
+
+        for col in country_columns:
+            values = mean[col]
+
+            positive = values.clip(lower=0)
+            negative = values.clip(upper=0)
+
+            color = colors[col]
+
+            pos_next = positive_cumulative + positive
+            neg_next = negative_cumulative + negative
+
+            ax.fill_between(
+                mean.index,
+                positive_cumulative,
+                pos_next,
+                where=values > 0,
+                color=color,
+                interpolate=True
+            )
+
+            ax.fill_between(
+                mean.index,
+                negative_cumulative,
+                neg_next,
+                where=values < 0,
+                color=color,
+                interpolate=True
+            )
+
+            positive_cumulative = pos_next
+            negative_cumulative = neg_next
+
+        ax.axhline(0, color="black", linewidth=0.8)
+        ax.set_title(country)
+        ax.set_xlabel("Year", fontsize=12)
+        ax.margins(x=0)
+
+    axes[0].set_ylabel(
+        "Net average Shapley contribution (percentage points)", fontsize=12
     )
 
-    plt.title("Average and median garment lifespan by country")
-    plt.xlabel("Year")
-    plt.ylabel("Expected lifespan (years)")
-    plt.grid(alpha=0.3)
-    plt.legend()
-    plt.tight_layout()
+    # Shared legend underneath both plots
+    legend_handles = [
+        plt.Rectangle((0, 0), 1, 1, color=colors[col])
+        for col in columns
+    ]
+
+    legend_labels = [
+        col.replace("_", " ").title()
+        for col in columns
+    ]
+
+    fig.legend(
+        legend_handles,
+        legend_labels,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 0.02),
+        ncol=4,
+        frameon=False,
+        fontsize=12
+    )
+
+    plt.tight_layout(rect=[0, 0.13, 1, 0.94])
+    plt.show()
+
+def plot_pathway_shapley_comparison(
+    pathway_shapley_nl,
+    pathway_shapley_in,
+    end_year=2025
+):
+    pathway_features = {
+        "donation_to_charity": {
+            "feature": "charity_concern",
+            "color": "#006d5b",
+            "label": "Charity concern"
+        },
+        "donation_to_friends_or_family": {
+            "feature": "fashion_awareness",
+            "color": "#9467bd",
+            "label": "Fashion awareness"
+        }
+    }
+
+    country_data = {
+        "Netherlands": pathway_shapley_nl,
+        "India": pathway_shapley_in
+    }
+
+    fig, axes = plt.subplots(
+        2, 2,
+        figsize=(14, 9),
+        sharex=True,
+        sharey=True
+    )
+
+    for row, (country, data) in enumerate(country_data.items()):
+
+        for col, (pathway, settings) in enumerate(
+            pathway_features.items()
+        ):
+            ax = axes[row, col]
+
+            feature = settings["feature"]
+            color = settings["color"]
+
+            # Select relevant pathway and years
+            subset = data[
+                (data["pathway"] == pathway) &
+                (data["year"] <= end_year)
+            ].copy()
+
+            # Mean contribution across simulations
+            statistics = (
+                subset.groupby("year")[feature]
+                .mean() * 100
+            )
+
+            # Filled area
+            ax.fill_between(
+                statistics.index,
+                0,
+                statistics.values,
+                color=color,
+                alpha=0.8,
+                label=settings["label"]
+            )
+
+            # Mean contribution line
+            ax.plot(
+                statistics.index,
+                statistics.values,
+                color=color,
+                linewidth=1.5
+            )
+
+            ax.axhline(
+                0,
+                color="black",
+                linewidth=0.8,
+                linestyle="--"
+            )
+
+            ax.set_title(
+                f"{country}: {pathway.replace('_', ' ')}"
+            )
+
+            ax.margins(x=0)
+
+            if row == 1:
+                ax.set_xlabel("Year", fontsize=12)
+
+    fig.supylabel(
+        "Net average Shapley contribution (percentage points)",
+        x=0.02
+    )
+
+    legend_handles = [
+        Patch(
+            facecolor=settings["color"],
+            alpha=0.8,
+            edgecolor="none"
+        )
+        for settings in pathway_features.values()
+    ]
+
+    legend_labels = [
+        settings["label"]
+        for settings in pathway_features.values()
+    ]
+
+    fig.legend(
+        handles=legend_handles,
+        labels=legend_labels,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 0.02),
+        ncol=2,
+        frameon=False,
+        fontsize=12
+    )
+
+    plt.tight_layout(rect=[0.01, 0.08, 1, 0.94])
+    plt.show()
+
+def calculate_lifespan_exclusion_effects(
+    input_results,
+    garment_quality_distribution,
+    effects_to_exclude,
+    country
+):
+
+    exclusion_results = []
+
+    for simulation, simulation_data in enumerate(input_results):
+
+        for year_data in simulation_data:
+
+            year = year_data["year"]
+            agents = year_data["agents"]
+            garments = year_data["garments"]
+
+            # Calculate expected lifespan and individual effects
+            lifespan_garments = calculate_expected_lifespan(
+                garments=garments,
+                agents=agents
+            )
+
+            # Ensure selected effects are numeric
+            for effect_column in effects_to_exclude.values():
+                lifespan_garments[effect_column] = pd.to_numeric(
+                    lifespan_garments[effect_column].astype(object),
+                    errors="coerce"
+                ).fillna(0)
+
+            # Calculate garment weights
+            weights = (
+                lifespan_garments["garment_type"].map(
+                    garment_quality_distribution["average_weight"]
+                ) / 1000
+            )
+
+            valid = (
+                lifespan_garments["expected_lifespan"].notna()
+                & weights.notna()
+                & (weights > 0)
+            )
+
+            base = lifespan_garments.loc[
+                valid, "expected_lifespan"
+            ]
+
+            w = weights[valid]
+
+            baseline_mean = np.average(base, weights=w)
+
+            result = {
+                "country": country,
+                "simulation": simulation,
+                "year": year,
+                "baseline": baseline_mean
+            }
+
+            # Exclude each individual effect
+            for input_name, effect_column in effects_to_exclude.items():
+
+                alternative_lifespan = (
+                    base - lifespan_garments.loc[valid, effect_column]
+                ).clip(lower=0.5)
+
+                alternative_mean = np.average(
+                    alternative_lifespan,
+                    weights=w
+                )
+
+                result[f"without_{input_name}"] = alternative_mean
+
+                result[f"effect_{input_name}"] = (
+                    baseline_mean - alternative_mean
+                )
+
+            exclusion_results.append(result)
+
+    # Create individual simulation results
+    exclusion_df = pd.DataFrame(exclusion_results)
+
+    # Identify effect columns
+    effect_columns = [
+        f"effect_{input_name}"
+        for input_name in effects_to_exclude
+    ]
+
+    # Summarise effects per country and year
+    effect_summary = (
+        exclusion_df
+        .groupby(["country", "year"])[effect_columns]
+        .agg(["mean", "std", "min", "max"])
+    )
+
+    return exclusion_df, effect_summary
+
+def plot_lifespan_effects_stacked(
+    exclusion_summary_nl,
+    exclusion_summary_in,
+    start_year=None,
+    end_year=None
+):
+
+    countries = [
+        (exclusion_summary_nl, "The Netherlands"),
+        (exclusion_summary_in, "India")
+    ]
+
+    # Identify effect columns
+    effect_columns = [
+        col for col in exclusion_summary_nl.columns
+        if col[0].startswith("effect_") and col[1] == "mean"
+    ]
+
+    effect_names = [
+        col[0].replace("effect_", "").replace("_", " ").title()
+        for col in effect_columns
+    ]
+
+    colors = colors_16[:len(effect_columns)]
+
+    fig, axes = plt.subplots(
+        1, 2,
+        figsize=(16, 7),
+        sharey=True
+    )
+
+    for ax, (summary, country) in zip(axes, countries):
+
+        # Extract mean effects
+        data = summary.xs(
+            "mean",
+            axis=1,
+            level=1
+        )
+
+        # Filter years
+        if start_year is not None:
+            data = data.loc[data.index.get_level_values("year") >= start_year]
+
+        if end_year is not None:
+            data = data.loc[data.index.get_level_values("year") <= end_year]
+
+        # Ensure chronological order
+        data = data.sort_index()
+
+        years = data.index.get_level_values("year")
+
+        # Separate positive and negative contributions
+        positive = data.clip(lower=0)
+        negative = data.clip(upper=0)
+
+        # Stack positive contributions
+        positive_values = positive.to_numpy().T
+
+        ax.stackplot(
+            years,
+            positive_values,
+            labels=effect_names,
+            colors=colors,
+            alpha=0.8
+        )
+
+        # Stack negative contributions
+        negative_values = negative.to_numpy().T
+
+        ax.stackplot(
+            years,
+            negative_values,
+            colors=colors,
+            alpha=0.8
+        )
+
+        ax.axhline(
+            0,
+            color="black",
+            linewidth=1
+        )
+
+        ax.set_title(country)
+        ax.set_xlabel("Year", fontsize=12)
+        ax.set_xlim(
+            years.min(),
+            years.max()
+        )
+        ax.grid(axis="y", alpha=0.3)
+
+        if start_year is not None and end_year is not None:
+            ax.set_xticks(range(start_year, end_year + 1, 5))
+
+    axes[0].set_ylabel(
+        "Contribution to expected lifetime (years)", fontsize=12
+    )
+
+    # Shared legend
+    handles, labels = axes[0].get_legend_handles_labels()
+
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=5,
+        bbox_to_anchor=(0.52, 0),
+        fontsize=12
+    )
+
+    plt.tight_layout(rect=[0, 0.10, 1, 0.95])
     plt.show()

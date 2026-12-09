@@ -1,12 +1,12 @@
-garment_type;Average lifespan
-T-shirts;4.6
-Blouses/shirts;4.8
-Jumpers/sweaters;6.0
-Suits;8.7
-Jeans;3.5
-Trousers/pants;4.7
-Skirts;6.9
-Dresses;7.1
-Jackets/Blazers;6.8
-Coats;7.0
-Underwear briefs/boxers and socks;3.1
+garment_type;Average lifespan;Minimum lifespan;Maximum lifespan
+T-shirts;4.6;3.3;6.8
+Blouses/shirts;4.8;3.3;7.2
+Jumpers/sweaters;6.0;3.7;10.8
+Suits;8.7;8.7;8.7
+Jeans;3.5;2.5;4.3
+Trousers/pants;4.7;2.5;6.2
+Skirts;6.9;4.1;15.2
+Dresses;7.1;4.1;15.2
+Jackets/Blazers;6.8;4.0;11.5
+Coats;7.0;4.0;11.6
+Underwear briefs/boxers and socks;3.1;1.8;4.4
