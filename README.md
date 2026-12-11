@@ -2,7 +2,7 @@
 
 Code, calibration results and processed data accompanying the MSc Industrial Ecology thesis
 
-> **Incorporating the dynamics of apparel lifetime and end-of-life pathways in their model representations** — Jarno Soos, Leiden University & Delft University of Technology, [year].
+> **Incorporating the dynamics of apparel lifetime and end-of-life pathways in their model representations** — Jarno Soos, Leiden University & Delft University of Technology, [2027].
 > [Link to the thesis in the repository, once available]
 
 The code builds an agent-based microsimulation of consumers (agents) and their garments for the Netherlands and India (2000–2049). Each agent and garment is assigned the attributes identified in the thesis as drivers of apparel lifetime and end-of-life pathways (age, gender, education, income, environmental awareness, charity concern, fashion awareness, repair skills, purchase amount, garment type, occasionality, brand, price, quality, fit and convenience). Calibrated models then estimate, per garment:
@@ -87,7 +87,7 @@ If you only want to re-run steps 2–4, you do not need these files: their proce
 
 If you use this code, please cite the thesis and the archived version of this repository:
 
-> Soos, J. (2027). *Incorporating the dynamics of apparel lifetime and end-of-life pathways in their model representations* (Code, version 1.0) [Computer software]. Zenodo. https://doi.org/[DOI]
+> Soos, J. (2027). *Incorporating the dynamics of apparel lifetime and end-of-life pathways in their model representations* (Code, version 1.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.25096946
 
 ## Licence
 
