@@ -2,10 +2,10 @@ model,parameter,value
 sustainable_disposal,year,2020
 sustainable_disposal,id_suffix,-in
 sustainable_disposal,target_discard_rate,0.5983
-sustainable_disposal,intercept,0.05589801294351533
-sustainable_disposal,coefficients,"[-0.3482767805511969, -0.3548769397475772, -0.10565642695720887, -0.09839663233508258, -0.4518830218848179]"
-sustainable_disposal,expected_discard_rate,0.5983000000000052
-sustainable_disposal,optimization_loss,1.2035296387260548e-10
+sustainable_disposal,intercept,0.39882726645696764
+sustainable_disposal,coefficients,"[-0.34608646966698453, -0.3648321750566303, -0.21302434170845697, -0.11418985577666699, -0.47094026410132667]"
+sustainable_disposal,expected_discard_rate,0.5983000000000013
+sustainable_disposal,optimization_loss,6.2641881065435345e-12
 sustainable_disposal,population_size,984
 sustainable_disposal,underwear_garments,221
 sustainable_disposal,price_q25,0.027122774659813078
@@ -17,8 +17,8 @@ sustainable_disposal,fashion_awareness_mean,4.541524390243903
 sustainable_disposal,fashion_awareness_std,4.594414419598861
 sustainable_disposal,environmental_awareness_mean,51.06361788617886
 sustainable_disposal,environmental_awareness_std,15.809619434174676
-sustainable_disposal,quality_mean,1.36589989101306
-sustainable_disposal,quality_std,0.605324366672706
+sustainable_disposal,quality_mean,1.4230441999561494
+sustainable_disposal,quality_std,0.5606145158961435
 sustainable_disposal,price_mean,0.16184025767311067
 sustainable_disposal,price_std,0.21039732364172722
 sustainable_disposal,income_mean,5.1520325203252035
@@ -26,32 +26,32 @@ sustainable_disposal,income_std,2.647660810413283
 sustainable_disposal,education_mean,1.6158536585365855
 sustainable_disposal,education_std,1.620316298237636
 sustainable_disposal,fashion_awareness_z_target_correlation,-0.13
-sustainable_disposal,fashion_awareness_z_achieved_correlation,-0.1299981725634645
+sustainable_disposal,fashion_awareness_z_achieved_correlation,-0.1300008345818375
 sustainable_disposal,environmental_awareness_z_target_correlation,-0.1
-sustainable_disposal,environmental_awareness_z_achieved_correlation,-0.10000764049137009
+sustainable_disposal,environmental_awareness_z_achieved_correlation,-0.10000064900652068
 sustainable_disposal,quality_z_target_correlation,-0.16
-sustainable_disposal,quality_z_achieved_correlation,-0.1599953888564327
+sustainable_disposal,quality_z_achieved_correlation,-0.16000056215703437
 sustainable_disposal,income_z_target_correlation,-0.1
-sustainable_disposal,income_z_achieved_correlation,-0.1000028544582514
+sustainable_disposal,income_z_achieved_correlation,-0.10000207675796108
 sustainable_disposal,education_z_target_correlation,-0.2
-sustainable_disposal,education_z_achieved_correlation,-0.1999945939150675
-disposal_pathways,coefficients,"[[0.0, 0.0], [0.0, 0.8376392315916551], [0.18032765528288683, 0.0], [0.0, 0.0]]"
-disposal_pathways,intercepts,"[-0.6456743319262038, 1.8326011499746282, 0.7768029495597651, 0.0]"
+sustainable_disposal,education_z_achieved_correlation,-0.20000071938003797
+disposal_pathways,coefficients,"[[0.0, 0.0], [0.0, 0.8529791547041105], [0.18090466185595053, 0.0], [0.0, 0.0]]"
+disposal_pathways,intercepts,"[-0.645674336219802, 1.9116641148645184, 0.7472502005045865, 0.0]"
 disposal_pathways,population_size,984
-disposal_pathways,optimization_loss,1.525242440883206e-10
+disposal_pathways,optimization_loss,3.8535596184347166e-13
 disposal_pathways,recycling_target_rate,0.054999999999999986
-disposal_pathways,recycling_expected_rate,0.05499999881279433
+disposal_pathways,recycling_expected_rate,0.054999995241446525
 disposal_pathways,donation_to_charity_target_rate,0.6074999999999999
-disposal_pathways,donation_to_charity_expected_rate,0.6075000022543038
+disposal_pathways,donation_to_charity_expected_rate,0.607500009719158
 disposal_pathways,donation_to_friends_or_family_target_rate,0.23259999999999997
-disposal_pathways,donation_to_friends_or_family_expected_rate,0.2326000010129809
+disposal_pathways,donation_to_friends_or_family_expected_rate,0.23260000348060775
 disposal_pathways,selling_target_rate,0.10489999999999998
-disposal_pathways,selling_expected_rate,0.10489999791992421
+disposal_pathways,selling_expected_rate,0.1048999915587879
 disposal_pathways,fashion_awareness_mean,4.541524390243903
 disposal_pathways,fashion_awareness_std,4.594414419598861
 disposal_pathways,charity_concern_mean,-0.5114532520325203
 disposal_pathways,charity_concern_std,0.9601782334173047
 disposal_pathways,fashion_awareness_to_donation_to_friends_or_family_target_correlation,0.12
-disposal_pathways,fashion_awareness_to_donation_to_friends_or_family_achieved_correlation,0.11999075364341948
+disposal_pathways,fashion_awareness_to_donation_to_friends_or_family_achieved_correlation,0.1199999473817611
 disposal_pathways,charity_concern_to_donation_to_charity_target_correlation,0.36
-disposal_pathways,charity_concern_to_donation_to_charity_achieved_correlation,0.3599918128677747
+disposal_pathways,charity_concern_to_donation_to_charity_achieved_correlation,0.3599993814635962

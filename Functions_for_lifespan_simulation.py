@@ -859,6 +859,26 @@ def normalize_attributes(garments, attributes, mask=None):
 
     return garments, scaling_parameters
 
+def get_garment_mass_weights(garments, garment_quality_distribution):
+    """
+    Return the mass of each garment (kg), based on the average
+    weight of its garment type. Used to calibrate rates by mass,
+    consistent with the mass-weighted rates in the Monte Carlo runs.
+    """
+
+    weights = (
+        garments["garment_type"].map(
+            garment_quality_distribution["average_weight"]
+        ) / 1000
+    ).to_numpy(dtype=float)
+
+    if not np.isfinite(weights).all() or np.any(weights <= 0):
+        raise ValueError(
+            "Missing or invalid average weight for a garment type."
+        )
+
+    return weights
+
 def predict_disposal_reason_probabilities(intercepts, effects, F, P, Q):
     """
     Calculate disposal probabilities for quality, fit, and fashion
@@ -1094,9 +1114,16 @@ def build_repair_model(
     # 5. Calibrate repair model
     # --------------------------------------------------
 
+    # Garment masses, so that the target repair rate is met by mass
+    mass_weights = get_garment_mass_weights(
+        garments.loc[mask],
+        shared_parameters["garment_quality_distribution"]
+    )
+
     calibrated_beta, alpha, calibration = calibrate_repair_model(
         garments.loc[mask],
-        target_repair_rate
+        target_repair_rate,
+        mass_weights=mass_weights
     )
 
     # --------------------------------------------------
@@ -1177,11 +1204,13 @@ def calculate_repair_correlations(X, probabilities):
 
     return np.array(correlations)
 
-def calibrate_repair_model(garments, target_repair_rate):
+def calibrate_repair_model(garments, target_repair_rate, mass_weights=None):
     """
     Calibrate repair model coefficients and intercept.
 
-    The target repair rate applies to the entire population.
+    The target repair rate applies to the entire population and is
+    met by mass (mass-weighted mean repair probability) when
+    mass_weights are given. Target correlations remain per garment.
     Underwear briefs/boxers and socks are included in the
     population but have a repair probability of zero.
     """
@@ -1242,7 +1271,10 @@ def calibrate_repair_model(garments, target_repair_rate):
 
             probabilities[ineligible] = 0.0
 
-            return probabilities.mean() - target_repair_rate
+            return (
+                np.average(probabilities, weights=mass_weights)
+                - target_repair_rate
+            )
 
         alpha = brentq(intercept_objective, -30, 30)
 
@@ -1304,7 +1336,9 @@ def calibrate_repair_model(garments, target_repair_rate):
 
     calibration = {
         "target_repair_rate": target_repair_rate,
-        "expected_repair_rate": probabilities.mean(),
+        "expected_repair_rate": np.average(
+            probabilities, weights=mass_weights
+        ),
         "diagnostics": diagnostics,
         "optimizer_success": result.success,
         "objective_value": result.fun,
@@ -1589,13 +1623,36 @@ def build_sustainable_disposal_pathway_model(
 
     target_discard_rate = 1 - target_sustainable_disposal_rate
 
+    # Garment masses, so that target rates are met by mass
+    mass_weights = get_garment_mass_weights(
+        calibration_garments,
+        shared_parameters["garment_quality_distribution"]
+    )
+
     calibrated_beta, alpha, sustainable_calibration = calibrate_sustainable_disposal_model(
         garments=garments_normalized.loc[mask],
         target_discard_rate=target_discard_rate,
         id_suffix=id_suffix,
         price_q25=price_q25,
-        price_q75=price_q75
+        price_q75=price_q75,
+        mass_weights=mass_weights
     )
+
+    # Expected sustainably disposed mass per garment in the reference
+    # year (no convenience change), used to weight the pathway
+    # calibration so that pathway shares are met by mass among
+    # sustainably disposed garments.
+    reference_discard_probabilities = predict_discard_probabilities(
+        alpha=alpha,
+        beta=calibrated_beta,
+        garments=garments_normalized.loc[mask],
+        id_suffix=id_suffix,
+        price_q25=price_q25,
+        price_q75=price_q75,
+        convenience_change=0.0
+    )
+
+    pathway_weights = mass_weights * (1 - reference_discard_probabilities)
 
     # --------------------------------------------------
     # 7. Store reference recovery rate
@@ -1628,7 +1685,8 @@ def build_sustainable_disposal_pathway_model(
     calibrated_pathway_coefficients, pathway_intercepts, pathway_calibration = (
         calibrate_disposal_pathway_model(
             garments=pathway_garments,
-            target_pathway_rates=target_pathway_rates
+            target_pathway_rates=target_pathway_rates,
+            weights=pathway_weights
         )
     )
 
@@ -1778,13 +1836,15 @@ def calibrate_sustainable_disposal_model(
     target_discard_rate,
     id_suffix,
     price_q25,
-    price_q75
+    price_q75,
+    mass_weights=None
 ):
     """
     Calibrate discard model coefficients and intercept.
 
     The target discard rate applies to the entire calibration
-    population.
+    population and is met by mass when mass_weights are given.
+    Target correlations remain per garment.
 
     Price and underwear effects are fixed odds multipliers.
     """
@@ -1869,7 +1929,10 @@ def calibrate_sustainable_disposal_model(
 
             probabilities = expit(alpha + linear_effect)
 
-            return probabilities.mean() - target_discard_rate
+            return (
+                np.average(probabilities, weights=mass_weights)
+                - target_discard_rate
+            )
 
         alpha = brentq(
             intercept_objective,
@@ -1929,7 +1992,9 @@ def calibrate_sustainable_disposal_model(
 
     calibration = {
         "target_discard_rate": target_discard_rate,
-        "expected_discard_rate": probabilities.mean(),
+        "expected_discard_rate": np.average(
+            probabilities, weights=mass_weights
+        ),
         "diagnostics": diagnostics,
         "optimizer_success": result.success,
         "objective_value": result.fun,
@@ -2021,7 +2086,8 @@ def calculate_disposal_pathway_correlations(
 
 def calibrate_disposal_pathway_model(
     garments,
-    target_pathway_rates
+    target_pathway_rates,
+    weights=None
 ):
     """
     Calibrate a multinomial disposal pathway model.
@@ -2031,6 +2097,10 @@ def calibrate_disposal_pathway_model(
         charity concern -> donation to charity: 0.36
 
     All other predictor effects are fixed at zero.
+
+    If weights are given (expected sustainably disposed mass per
+    garment), the target pathway rates are met as mass shares.
+    Target correlations remain per garment.
     """
 
     pathway_names = [
@@ -2093,6 +2163,14 @@ def calibrate_disposal_pathway_model(
             "At least one attribute has zero variance."
         )
 
+    if weights is None:
+        w = np.full(len(X), 1.0 / len(X))
+    else:
+        w = np.asarray(weights, dtype=float)
+        if len(w) != len(X) or not np.isfinite(w).all() or np.any(w < 0):
+            raise ValueError("Invalid pathway calibration weights.")
+        w = w / w.sum()
+
     # --------------------------------------------------
     # 3. Calculate intercepts for target pathway rates
     # --------------------------------------------------
@@ -2120,12 +2198,12 @@ def calibrate_disposal_pathway_model(
             probabilities = softmax(logits, axis=1)
 
             loss = (
-                np.mean(logsumexp(logits, axis=1))
+                np.dot(w, logsumexp(logits, axis=1))
                 - np.dot(targets[:3], intercepts)
             )
 
             gradient = (
-                probabilities[:, :3].mean(axis=0)
+                w @ probabilities[:, :3]
                 - targets[:3]
             )
 
@@ -2262,7 +2340,7 @@ def calibrate_disposal_pathway_model(
             zip(pathway_names, targets)
         ),
         "expected_pathway_rates": dict(
-            zip(pathway_names, probabilities.mean(axis=0))
+            zip(pathway_names, w @ probabilities)
         ),
         "diagnostics": target_diagnostics,
         "population_size": len(garments),
@@ -2817,7 +2895,7 @@ def construct_lifespan_effects(
     garments["age_effect"] = garments["age_group"].map({
         "<29": 0,
         "30-49": 0.103,
-        "50-64": 1.238
+        "50+": 1.238  # all owners aged 50 and older
     }).fillna(0)
 
     garments["income_effect"] = garments["income_category"].map({
@@ -3001,7 +3079,7 @@ def calculate_expected_lifespan(
     agents["age_group"] = pd.cut(
         agents["age"],
         bins=[15, 30, 50, float("inf")],
-        labels=["<29", "30-49", "50-64"],
+        labels=["<29", "30-49", "50+"],
         right=False
     )
 
@@ -3097,7 +3175,7 @@ def calculate_expected_lifespan(
     garments["age_effect"] = garments["age_group"].map({
         "<29": 0,
         "30-49": 0.103,
-        "50-64": 1.238
+        "50+": 1.238  # all owners aged 50 and older
     }).fillna(0)
 
     # Income
@@ -3463,8 +3541,8 @@ def aggregate_monte_carlo_results(results):
     statistics = {
         "mean": combined.groupby(level="year").mean(),
         "std": combined.groupby(level="year").std(),
-        "lower_95": combined.groupby(level="year").quantile(0.05),
-        "upper_95": combined.groupby(level="year").quantile(0.95)
+        "lower_90": combined.groupby(level="year").quantile(0.05),  # 90% interval
+        "upper_90": combined.groupby(level="year").quantile(0.95)
     }
 
     return statistics
@@ -3642,8 +3720,8 @@ def plot_disposal_pathway_choice_variation(
 
     for disposal_rates, _ in countries:
         means = disposal_rates["mean"].loc[selected_years, pathways]
-        stds = disposal_rates["std"].loc[selected_years, pathways]
-        ymax = max(ymax, (means + stds).max().max() * 1.08)
+        upper_90 = disposal_rates["upper_90"].loc[selected_years, pathways]
+        ymax = max(ymax, upper_90.max().max() * 1.08)
 
     # Country panels
     for country_idx, (disposal_rates, country) in enumerate(countries):
@@ -3657,19 +3735,26 @@ def plot_disposal_pathway_choice_variation(
         )
 
         mean_data = disposal_rates["mean"]
-        std_data = disposal_rates["std"]
+        lower_data = disposal_rates["lower_90"]
+        upper_data = disposal_rates["upper_90"]
 
         for year_idx, year in enumerate(selected_years):
 
             ax = fig.add_subplot(inner_grid[0, year_idx])
 
             means = mean_data.loc[year, pathways].values
-            stds = std_data.loc[year, pathways].values
+            lower_90 = lower_data.loc[year, pathways].values
+            upper_90 = upper_data.loc[year, pathways].values
+
+            errors = np.array([
+                means - lower_90,
+                upper_90 - means
+            ])
 
             ax.bar(
                 range(len(pathways)),
                 means,
-                yerr=stds,
+                yerr=errors,
                 color=pathway_colors,
                 alpha=0.85,
                 edgecolor="black",
@@ -3720,13 +3805,13 @@ def plot_lifespan_comparison(
 
     # Filter Netherlands data
     nl_mean = stats_mean_lifetime_nl["mean"].loc[start_year:end_year]
-    nl_lower = stats_mean_lifetime_nl["lower_95"].loc[start_year:end_year]
-    nl_upper = stats_mean_lifetime_nl["upper_95"].loc[start_year:end_year]
+    nl_lower = stats_mean_lifetime_nl["lower_90"].loc[start_year:end_year]
+    nl_upper = stats_mean_lifetime_nl["upper_90"].loc[start_year:end_year]
 
     # Filter India data
     in_mean = stats_mean_lifetime_in["mean"].loc[start_year:end_year]
-    in_lower = stats_mean_lifetime_in["lower_95"].loc[start_year:end_year]
-    in_upper = stats_mean_lifetime_in["upper_95"].loc[start_year:end_year]
+    in_lower = stats_mean_lifetime_in["lower_90"].loc[start_year:end_year]
+    in_upper = stats_mean_lifetime_in["upper_90"].loc[start_year:end_year]
 
     fig, ax = plt.subplots(figsize=(10, 6))
 
@@ -3833,13 +3918,13 @@ def compare_lifespan_distributions(
 
         # Netherlands
         nl_mean = netherlands_results["mean"].loc[year].values
-        nl_p5 = netherlands_results["lower_95"].loc[year].values
-        nl_p95 = netherlands_results["upper_95"].loc[year].values
+        nl_p5 = netherlands_results["lower_90"].loc[year].values
+        nl_p95 = netherlands_results["upper_90"].loc[year].values
 
         # India
         india_mean = india_results["mean"].loc[year].values
-        india_p5 = india_results["lower_95"].loc[year].values
-        india_p95 = india_results["upper_95"].loc[year].values
+        india_p5 = india_results["lower_90"].loc[year].values
+        india_p95 = india_results["upper_90"].loc[year].values
 
         # Netherlands
         ax.fill_betweenx(
@@ -4093,7 +4178,7 @@ def plot_lifespan_shape_metrics(
         linewidth=2.5
     )
 
-    ax.set_ylabel("Crow-Siddiqui kurtosis", fontsize=14, labelpad=20)
+    ax.set_ylabel("Crow-Siddiqui Kurtosis", fontsize=14, labelpad=20)
     ax.set_xlabel("Year", fontsize=14, labelpad=8)
     ax.tick_params(axis="both", labelsize=12, pad=6)
     ax.grid(alpha=0.3)

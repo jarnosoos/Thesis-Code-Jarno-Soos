@@ -1,20 +1,20 @@
 parameter,value
 year,2024
 target_repair_rate,0.36469999999999997
-intercept,-0.11278617257116624
-coefficients,"[1.3928735706767592, 1.8835017864462467, -1.1479355293685414]"
+intercept,-1.0813449451154806
+coefficients,"[1.487430044470176, 2.0390738227460363, -0.9923925464076871]"
 expected_repair_rate,0.3647
-optimization_loss,2.7836077582244854e-11
+optimization_loss,1.5988057949113135e-10
 population_size,803
-repair_skills_mean,0.7066848567530696
-repair_skills_std,0.4553851935723205
-quality_mean,1.1134298775426799
-quality_std,0.4510066998695228
-fit_mean,0.23102158297788017
-fit_std,0.5676365373140674
+repair_skills_mean,0.724373576309795
+repair_skills_std,0.4469312020799488
+quality_mean,1.086095743232371
+quality_std,0.4508217700883421
+fit_mean,0.22100286436406055
+fit_std,0.5693423693499067
 repair_skills_z_target_correlation,0.27
-repair_skills_z_achieved_correlation,0.2699971117991663
+repair_skills_z_achieved_correlation,0.26999704098142663
 quality_z_target_correlation,0.51
-quality_z_achieved_correlation,0.5100036110750524
+quality_z_achieved_correlation,0.5100033664145863
 fit_z_target_correlation,-0.03
-fit_z_achieved_correlation,-0.030002540572866918
+fit_z_achieved_correlation,-0.030011823368445857

@@ -16,3 +16,7 @@ env/
 Thumbs.db
 Raw data/Garment prices/transactions_train.csv
 Raw data/The Netherlands/Garment prices/transactions_train.csv
+
+# Third-party data that may not be redistributed (see README)
+Raw data/The Netherlands/Garment prices/articles.csv
+Raw data/The Netherlands/Environmental concern/*.dta
