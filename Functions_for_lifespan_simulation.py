@@ -3895,8 +3895,6 @@ def compare_lifespan_distributions(
     nl_color = "#D55E00"
     in_color = "#0072B2"
 
-    percentiles = netherlands_results["mean"].columns.astype(float)
-
     # --------------------------------------------------
     # 1. Create subplots
     # --------------------------------------------------
@@ -3916,59 +3914,62 @@ def compare_lifespan_distributions(
 
     for ax, year in zip(axes, selected_years):
 
+        percentiles = netherlands_results["mean"].columns.astype(float)
+
         # Netherlands
         nl_mean = netherlands_results["mean"].loc[year].values
-        nl_p5 = netherlands_results["lower_90"].loc[year].values
-        nl_p95 = netherlands_results["upper_90"].loc[year].values
+        nl_lower = netherlands_results["lower_90"].loc[year].values
+        nl_upper = netherlands_results["upper_90"].loc[year].values
 
         # India
         india_mean = india_results["mean"].loc[year].values
-        india_p5 = india_results["lower_90"].loc[year].values
-        india_p95 = india_results["upper_90"].loc[year].values
+        india_lower = india_results["lower_90"].loc[year].values
+        india_upper = india_results["upper_90"].loc[year].values
+
+        # Survival probability
+        survival = 100 - percentiles
 
         # Netherlands
         ax.fill_betweenx(
-            percentiles,
-            nl_p5,
-            nl_p95,
+            survival,
+            nl_lower,
+            nl_upper,
             color=nl_color,
             alpha=0.15
         )
 
         ax.plot(
             nl_mean,
-            percentiles,
+            survival,
             color=nl_color,
             linewidth=2.5
         )
 
         # India
         ax.fill_betweenx(
-            percentiles,
-            india_p5,
-            india_p95,
+            survival,
+            india_lower,
+            india_upper,
             color=in_color,
             alpha=0.15
         )
 
         ax.plot(
             india_mean,
-            percentiles,
+            survival,
             color=in_color,
             linewidth=2.5
         )
 
-        # Formatting
-        ax.set_title(str(year), fontsize=13)
         ax.set_xlim(left=0)
         ax.set_ylim(0, 100)
 
-        ax.tick_params(axis="both", labelsize=11, pad=6)
+        ax.margins(x=0, y=0)
         ax.grid(alpha=0.3)
 
     # Shared axis labels
     fig.supxlabel("Expected lifespan (years)", fontsize=14, y=0.09)
-    fig.supylabel("Cumulative percentage (%)", fontsize=14, x=0.025)
+    fig.supylabel("Survival probability (%)", fontsize=14, x=0.025)
 
     # --------------------------------------------------
     # 3. Custom shared legend
@@ -4014,6 +4015,141 @@ def compare_lifespan_distributions(
     )
 
     plt.tight_layout(rect=[0, 0.08, 1, 0.95])
+    plt.show()
+
+def compare_lifespan_distributions_laying(
+    netherlands_results,
+    india_results,
+    selected_years=[2000, 2005, 2010, 2015, 2020, 2025]
+):
+
+    # Country colours
+    nl_color = "#D55E00"
+    in_color = "#0072B2"
+
+    # --------------------------------------------------
+    # 1. Create subplots (2 rows x 3 columns)
+    # --------------------------------------------------
+
+    fig, axes = plt.subplots(
+        2, 3,
+        figsize=(15, 9),
+        sharex=True,
+        sharey=True
+    )
+
+    axes = axes.flatten()
+
+    # --------------------------------------------------
+    # 2. Plot each year
+    # --------------------------------------------------
+
+    for ax, year in zip(axes, selected_years):
+
+        percentiles = netherlands_results["mean"].columns.astype(float)
+
+        # Netherlands
+        nl_mean = netherlands_results["mean"].loc[year].values
+        nl_lower = netherlands_results["lower_90"].loc[year].values
+        nl_upper = netherlands_results["upper_90"].loc[year].values
+
+        # India
+        india_mean = india_results["mean"].loc[year].values
+        india_lower = india_results["lower_90"].loc[year].values
+        india_upper = india_results["upper_90"].loc[year].values
+
+        # Survival probability
+        survival = 100 - percentiles
+
+        # Netherlands
+        ax.fill_betweenx(
+            survival,
+            nl_lower,
+            nl_upper,
+            color=nl_color,
+            alpha=0.15
+        )
+
+        ax.plot(
+            nl_mean,
+            survival,
+            color=nl_color,
+            linewidth=2.5
+        )
+
+        # India
+        ax.fill_betweenx(
+            survival,
+            india_lower,
+            india_upper,
+            color=in_color,
+            alpha=0.15
+        )
+
+        ax.plot(
+            india_mean,
+            survival,
+            color=in_color,
+            linewidth=2.5
+        )
+
+        # Formatting
+        ax.set_title(str(year), fontsize=13)
+        ax.set_xlim(left=0)
+        ax.set_ylim(0, 100)
+
+        ax.tick_params(axis="both", labelsize=11, pad=6)
+        ax.margins(x=0, y=0)
+        ax.grid(alpha=0.3)
+
+    # Shared axis labels
+    fig.supxlabel("Expected lifespan (years)", fontsize=14, y=0.09)
+    fig.supylabel("Survival probability (%)", fontsize=14, x=0.025)
+
+    # --------------------------------------------------
+    # 3. Custom shared legend
+    # --------------------------------------------------
+
+    nl_legend = (
+        Patch(
+            facecolor=nl_color,
+            alpha=0.15,
+            edgecolor="none"
+        ),
+        Line2D(
+            [0], [0],
+            color=nl_color,
+            linewidth=2.5
+        )
+    )
+
+    in_legend = (
+        Patch(
+            facecolor=in_color,
+            alpha=0.15,
+            edgecolor="none"
+        ),
+        Line2D(
+            [0], [0],
+            color=in_color,
+            linewidth=2.5
+        )
+    )
+
+    fig.legend(
+        [nl_legend, in_legend],
+        ["The Netherlands", "India"],
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.02),
+        handler_map={tuple: HandlerTuple(ndivide=1)},
+        fontsize=14,
+        frameon=False,
+        handlelength=3,
+        handleheight=2,
+        ncol=2
+    )
+
+    plt.tight_layout(rect=[0.01, 0.07, 1, 0.95])
     plt.show()
 
 def calculate_lifespan_shape_metrics(lifespan_results):
